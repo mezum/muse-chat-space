@@ -1230,7 +1230,6 @@ async function triageAndDispatch(
   ctx: Ctx,
   message: { id: number; body: string; authorKey: string; authorLabel: string },
 ): Promise<{ notified: boolean; reacting: string[] }> {
-  const none = { notified: false, reacting: [] as string[] };
   const profiles = await loadProfiles(ctx);
   const ownerProfile = profiles.find((p) => p.accountKey === "owner");
   const ownerName = ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel;
@@ -2794,7 +2793,7 @@ export const Actions = {
         failedReactions,
         messages,
         hasMore,
-        oldestId: rows.length ? rows[rows.length - 1].id : null,
+        oldestId: rows.at(-1)?.id ?? null,
         pinnedMessages,
       };
     },
