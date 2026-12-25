@@ -153,6 +153,7 @@ export const esDict: Dict = {
     bulkFailed: (count: number) => `${count} no se pudieron añadir`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. Clasificadas automáticamente.`,
     bulkNoneAdded: "No se pudo añadir ninguna. Prueba con otras imágenes.",
+    partnerNamePending: "Nombre pendiente",
     joined: (name: string, partnerName: string) =>
       `Te uniste como ${name} con tu compañero ${partnerName}. Los nombres y los iconos se pueden cambiar en Ajustes.`,
     preparingProfile: "Encantado de conocerte. Preparando tu nombre y tu icono…",

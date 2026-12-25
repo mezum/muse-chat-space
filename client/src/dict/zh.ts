@@ -140,6 +140,7 @@ export const zhDict: Dict = {
     bulkFailed: (count: number) => `${count}张没能添加`,
     bulkSummary: (parts: string[]) => `${parts.join("。")}。已自动分类。`,
     bulkNoneAdded: "没能添加。请换一张图片试试。",
+    partnerNamePending: "等待获取",
     joined: (name: string, partnerName: string) =>
       `已与${name}和伙伴${partnerName}一起加入。名字和头像可以在设置中更改。`,
     preparingProfile: "初次见面。正在准备名字和头像…",

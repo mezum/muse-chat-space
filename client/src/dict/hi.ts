@@ -141,6 +141,7 @@ export const hiDict: Dict = {
     bulkFailed: (count: number) => `${count} नहीं जोड़े जा सके`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. अपने आप वर्गीकृत कर दिया गया है।`,
     bulkNoneAdded: "जोड़ा नहीं जा सका। कृपया कोई और तस्वीर आज़माएँ।",
+    partnerNamePending: "नाम प्रतीक्षित",
     joined: (name: string, partnerName: string) =>
       `${name} और साथी ${partnerName} के रूप में शामिल हो गए हैं। नाम और आइकन सेटिंग से बदले जा सकते हैं।`,
     preparingProfile: "नमस्ते। नाम और आइकन तैयार किए जा रहे हैं…",

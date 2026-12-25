@@ -18,23 +18,12 @@ export const serverDict = {
   // by this name behaves like anyone else.
   defaultDisplayName: "新しいメンバー",
 
-  // Partner names to fall back on when generation is unavailable or
-  // has not run yet; picked deterministically from the account key.
-  fallbackPartnerNames: [
-    "ぽてと",
-    "もち",
-    "こむぎ",
-    "あずき",
-    "ゆず",
-    "そら",
-    "ほし",
-    "つき",
-    "かぜ",
-    "うみ",
-    "もり",
-    "はな",
-  ],
-  fallbackPartnerName: "もち",
+  // Label shown for a partner whose real name has not been obtained
+  // yet (an invited member's partner sets it themselves; a made-up
+  // fallback name only confused everyone). Whether the name is still
+  // pending is tracked as state (member_profiles.partner_name_provisional),
+  // never by comparing against this string.
+  partnerNamePending: "取得待ち",
 
   // Names used when the profile they would come from does not exist
   // yet (for example, notifying before the owner has ever opened the

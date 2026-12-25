@@ -146,6 +146,7 @@ export const jaDict = {
     bulkFailed: (count: number) => `${count}枚は追加できませんでした`,
     bulkSummary: (parts: string[]) => `${parts.join("。")}。自動で分類済みです。`,
     bulkNoneAdded: "追加できませんでした。別の画像で試してください。",
+    partnerNamePending: "取得待ち",
     joined: (name: string, partnerName: string) =>
       `${name}と相方の${partnerName}で参加しました。名前やアイコンは設定から変えられます。`,
     preparingProfile: "はじめまして。名前とアイコンを準備しています…",

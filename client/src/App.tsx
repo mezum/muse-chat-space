@@ -58,6 +58,7 @@ import {
   getLocale,
   localeLabel,
   localeOptions,
+  partnerDisplayName,
   serverMessageText,
   setLocale,
   useLocale,
@@ -349,7 +350,7 @@ export function App() {
     onSuccess: (result) => {
       if (result.created) {
         setNotice(
-          dict.board.joined(result.profile.displayName, result.profile.partnerName),
+          dict.board.joined(result.profile.displayName, partnerDisplayName(result.profile)),
         );
       }
     },
@@ -1102,7 +1103,7 @@ function PartnerStatusLines({ board }: { board: Board }) {
   for (const member of board.members) {
     const requests = [
       { request: member.humanAvatarRequest, target: member.displayName },
-      { request: member.partnerAvatarRequest, target: member.partnerName },
+      { request: member.partnerAvatarRequest, target: partnerDisplayName(member) },
     ];
     for (const { request, target } of requests) {
       if (!request || request.status !== "pending") continue;
@@ -1113,12 +1114,12 @@ function PartnerStatusLines({ board }: { board: Board }) {
       const done = request.uploadedExpressions.length;
       if (done > 0 || request.acknowledgedAt) {
         iconLines.push(
-          dict.board.iconGenerating(member.partnerName, target, done, 8, minutes),
+          dict.board.iconGenerating(partnerDisplayName(member), target, done, 8, minutes),
         );
       } else if (request.dispatchedAt) {
-        iconLines.push(dict.board.iconWaitingStart(member.partnerName, target, minutes));
+        iconLines.push(dict.board.iconWaitingStart(partnerDisplayName(member), target, minutes));
       } else {
-        iconLines.push(dict.board.iconUndelivered(member.partnerName, target, minutes));
+        iconLines.push(dict.board.iconUndelivered(partnerDisplayName(member), target, minutes));
       }
     }
   }

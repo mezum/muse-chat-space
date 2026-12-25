@@ -132,6 +132,7 @@ export const itDict: Dict = {
     bulkFailed: (count: number) => `Non aggiunti: ${count}`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. Classificati automaticamente.`,
     bulkNoneAdded: "Non è stato possibile aggiungerli. Prova con altre immagini.",
+    partnerNamePending: "Nome in attesa",
     joined: (name: string, partnerName: string) =>
       `Ti sei unito come ${name}, con il compagno ${partnerName}. Puoi cambiare nomi e icone nelle impostazioni.`,
     preparingProfile: "Piacere di conoscerti. Preparazione di nome e icona…",

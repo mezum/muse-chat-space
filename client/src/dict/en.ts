@@ -153,6 +153,7 @@ export const enDict: Dict = {
     bulkFailed: (count: number) => `${count} couldn't be added`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. Sorted automatically.`,
     bulkNoneAdded: "None could be added. Please try different images.",
+    partnerNamePending: "Name pending",
     joined: (name: string, partnerName: string) =>
       `Joined as ${name} with partner ${partnerName}. Names and icons can be changed in Settings.`,
     preparingProfile: "Nice to meet you. Getting your name and icon ready…",

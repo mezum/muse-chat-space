@@ -148,6 +148,7 @@ export const frDict: Dict = {
     bulkFailed: (count: number) => `${count} n'a(ont) pas pu être ajouté(s)`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. Classés automatiquement.`,
     bulkNoneAdded: "Rien n'a pu être ajouté. Essaie avec d'autres images.",
+    partnerNamePending: "Nom en attente",
     joined: (name: string, partnerName: string) =>
       `Tu participes en tant que ${name}, avec ton compagnon ${partnerName}. Tu peux changer les noms et les icônes dans les réglages.`,
     preparingProfile: "Bienvenue ! On prépare ton nom et ton icône…",

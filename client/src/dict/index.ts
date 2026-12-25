@@ -234,6 +234,17 @@ export const dict: Dict = new Proxy({} as Dict, {
 // Render a coded server message from a response payload. An unknown
 // code (a newer server than this client) falls back to the generic
 // error sentence instead of showing the raw code.
+// A partner whose real name has not been obtained yet shows as
+// 取得待ち (per language), never a made-up fallback name.
+export function partnerDisplayName(profile: {
+  partnerName: string;
+  partnerNameProvisional?: boolean;
+}): string {
+  return profile.partnerNameProvisional
+    ? dict.board.partnerNamePending
+    : profile.partnerName;
+}
+
 export function formatServerMessage(message: ServerMessage): string {
   const template = currentDict.serverMessages[message.code] as
     | ((params: MessageParams) => string)

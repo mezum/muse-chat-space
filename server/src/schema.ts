@@ -98,6 +98,11 @@ export const memberProfiles = sqliteTable(
       .notNull()
       .default(false),
     partnerName: text("partner_name").notNull(),
+    // True while partnerName is only the 取得待ち label because the
+    // partner has not set their own name yet.
+    partnerNameProvisional: integer("partner_name_provisional", { mode: "boolean" })
+      .notNull()
+      .default(false),
     // Base for the sticker picker's "<shortName>が最近使用" tab.
     shortName: text("short_name").notNull(),
     partnerCanSpeak: integer("partner_can_speak", { mode: "boolean" })

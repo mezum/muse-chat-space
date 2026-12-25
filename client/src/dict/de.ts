@@ -148,6 +148,7 @@ export const deDict: Dict = {
     bulkFailed: (count: number) => `${count} konnten nicht hinzugefügt werden`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. Automatisch sortiert.`,
     bulkNoneAdded: "Nichts konnte hinzugefügt werden. Versuch es mit anderen Bildern.",
+    partnerNamePending: "Name ausstehend",
     joined: (name: string, partnerName: string) =>
       `Du bist als ${name} zusammen mit deinem Begleiter ${partnerName} beigetreten. Namen und Symbole kannst du in den Einstellungen ändern.`,
     preparingProfile: "Schön, dass du da bist. Name und Symbol werden vorbereitet…",

@@ -141,6 +141,7 @@ export const msDict: Dict = {
     bulkFailed: (count: number) => `${count} tidak dapat ditambah`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. Sudah dikategorikan secara automatik.`,
     bulkNoneAdded: "Tidak dapat ditambah. Cuba gambar lain ya.",
+    partnerNamePending: "Nama menunggu",
     joined: (name: string, partnerName: string) =>
       `Sudah menyertai sebagai ${name} dan rakan ${partnerName}. Nama dan ikon boleh ditukar dalam tetapan.`,
     preparingProfile: "Hai. Nama dan ikon sedang disediakan…",

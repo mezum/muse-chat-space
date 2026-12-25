@@ -132,6 +132,7 @@ export const ptDict: Dict = {
     bulkFailed: (count: number) => `Não adicionadas: ${count}`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. Classificadas automaticamente.`,
     bulkNoneAdded: "Não foi possível adicionar. Tente outras imagens.",
+    partnerNamePending: "Nome pendente",
     joined: (name: string, partnerName: string) =>
       `Você entrou como ${name}, com o parceiro ${partnerName}. Dá para mudar os nomes e ícones nas configurações.`,
     preparingProfile: "Prazer em conhecer você. Preparando nome e ícone…",

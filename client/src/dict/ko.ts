@@ -140,6 +140,7 @@ export const koDict: Dict = {
     bulkFailed: (count: number) => `${count}장은 추가하지 못했어요`,
     bulkSummary: (parts: string[]) => `${parts.join(". ")}. 자동으로 분류했어요.`,
     bulkNoneAdded: "추가하지 못했어요. 다른 이미지로 시도해 주세요.",
+    partnerNamePending: "이름 대기 중",
     joined: (name: string, partnerName: string) =>
       `참여했어요: ${name}님과 파트너 ${partnerName}. 이름이나 아이콘은 설정에서 바꿀 수 있어요.`,
     preparingProfile: "처음 뵙겠습니다. 이름과 아이콘을 준비하고 있어요…",

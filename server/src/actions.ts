@@ -72,6 +72,7 @@ interface ProfileData {
   // string: a member may genuinely be called the placeholder text.
   displayNameProvisional: boolean;
   partnerName: string;
+  partnerNameProvisional: boolean;
   shortName: string;
   partnerCanSpeak: boolean;
   avatarKind: AvatarKind;
@@ -208,11 +209,6 @@ function shortFromDisplay(displayName: string): string {
   return (short.length > 0 ? short : displayName).slice(0, 10);
 }
 
-function fallbackPartnerName(accountKey: string): string {
-  const names = serverDict.fallbackPartnerNames;
-  return names[hashCode(accountKey) % names.length] ?? serverDict.fallbackPartnerName;
-}
-
 function provisionalProfile(me: Caller): ProfileData | null {
   if (!me.accountKey) return null;
   const systemName = cleanName(me.systemName);
@@ -222,7 +218,8 @@ function provisionalProfile(me: Caller): ProfileData | null {
     systemName,
     displayName,
     displayNameProvisional: systemName === null,
-    partnerName: fallbackPartnerName(me.accountKey),
+    partnerName: serverDict.partnerNamePending,
+    partnerNameProvisional: true,
     shortName: shortFromDisplay(displayName),
     partnerCanSpeak: true,
     avatarKind: "none",
@@ -309,7 +306,8 @@ async function ensureProfile(
       systemName,
       displayName,
       displayNameProvisional: systemName === null,
-      partnerName: uniqueName(fallbackPartnerName(me.accountKey), new Set([...taken, displayName])),
+      partnerName: serverDict.partnerNamePending,
+      partnerNameProvisional: true,
       shortName: uniqueShortName(shortFromDisplay(displayName), profiles, me.accountKey),
       partnerCanSpeak: true,
       avatarKind: "none",
@@ -792,6 +790,7 @@ const profileSchema = z.object({
   accountKey: z.string(),
   displayName: z.string(),
   partnerName: z.string(),
+  partnerNameProvisional: z.boolean(),
   shortName: z.string(),
   partnerCanSpeak: z.boolean(),
   isOwner: z.boolean(),
@@ -848,6 +847,7 @@ async function publicProfile(ctx: Ctx, profile: ProfileData): Promise<PublicProf
     accountKey: profile.accountKey,
     displayName: profile.displayName,
     partnerName: profile.partnerName,
+    partnerNameProvisional: profile.partnerNameProvisional,
     shortName: profile.shortName,
     partnerCanSpeak: profile.partnerCanSpeak,
     isOwner: profile.isOwner,
@@ -1217,7 +1217,9 @@ async function triageAndDispatch(
   // Reaction candidates: every partner who may speak. A partner named
   // in the body is woken deterministically, even if triage fails; the
   // triage adds partners a question/request is for.
-  const candidates = profiles.filter((p) => p.partnerCanSpeak);
+  const candidates = profiles.filter(
+    (p) => p.partnerCanSpeak && !p.partnerNameProvisional,
+  );
   const reactingByKey = new Map<string, ProfileData>();
   for (const profile of candidates) {
     if (profile.partnerName.length >= 2 && message.body.includes(profile.partnerName)) {
@@ -2668,7 +2670,11 @@ export const Actions = {
       const others = (await loadProfiles(ctx)).filter(
         (p) => p.accountKey !== profile.accountKey,
       );
-      const taken = new Set(others.flatMap((p) => [p.displayName, p.partnerName]));
+      const taken = new Set(
+        others.flatMap((p) =>
+          p.partnerNameProvisional ? [p.displayName] : [p.displayName, p.partnerName],
+        ),
+      );
       if (taken.has(displayName) || taken.has(partnerName)) {
         throw messageError("error.name_taken");
       }
@@ -2682,6 +2688,8 @@ export const Actions = {
           displayNameProvisional:
             requestedDisplayName !== null ? false : profile.displayNameProvisional,
           partnerName,
+          partnerNameProvisional:
+            args.partnerName !== undefined ? false : profile.partnerNameProvisional,
           // The 最近使用 tab follows a rename, but an unchanged name
           // keeps its established short form.
           shortName:

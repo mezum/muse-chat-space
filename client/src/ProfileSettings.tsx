@@ -46,7 +46,7 @@ import {
   type Expression,
   type MemberProfile,
 } from "./Avatar";
-import { dict, serverMessageText } from "./dict";
+import { dict, partnerDisplayName, serverMessageText } from "./dict";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -617,7 +617,9 @@ export function ProfileSettings({
     queryClient.invalidateQueries({ queryKey: ["stickers"] });
   };
   const [displayDraft, setDisplayDraft] = useState(profile.displayName);
-  const [partnerDraft, setPartnerDraft] = useState(profile.partnerName);
+  const [partnerDraft, setPartnerDraft] = useState(
+    profile.partnerNameProvisional ? "" : profile.partnerName,
+  );
   const [partnerCanSpeak, setPartnerCanSpeak] = useState(profile.partnerCanSpeak);
   const [requesting, setRequesting] = useState<string | null>(null);
   const [localMessage, setLocalMessage] = useState("");
@@ -682,7 +684,9 @@ export function ProfileSettings({
           ? { partnerName: partnerDraft.trim() }
           : {
               displayName: displayDraft.trim(),
-              partnerName: partnerDraft.trim(),
+              // Empty while the name is still 取得待ち: leave it pending
+              // for the partner to set, never save the label as a name.
+              ...(partnerDraft.trim() ? { partnerName: partnerDraft.trim() } : {}),
               partnerCanSpeak,
             },
       ),
@@ -987,9 +991,9 @@ export function ProfileSettings({
                     <span className="ml-1 text-xs font-normal text-[var(--dim)]">{dict.profile.ownPair}</span>
                   )}
                 </span>
-                <Avatar label={member.partnerName} size={36} avatar={member.partnerAvatar} />
+                <Avatar label={partnerDisplayName(member)} size={36} avatar={member.partnerAvatar} />
                 <span className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--text)]">
-                  {member.partnerName}
+                  {partnerDisplayName(member)}
                   {!member.partnerCanSpeak && (
                     <span className="ml-1 text-xs font-normal text-[var(--dim)]">{dict.profile.speechOff}</span>
                   )}
@@ -1000,7 +1004,7 @@ export function ProfileSettings({
                 {dict.profile.memberStatus(
                   member.displayName,
                   iconStatus(member.humanAvatarRequest, member.avatar, member.avatarCanReset),
-                  member.partnerName,
+                  partnerDisplayName(member),
                   iconStatus(
                     member.partnerAvatarRequest,
                     member.partnerAvatar,
@@ -1013,7 +1017,7 @@ export function ProfileSettings({
                 (
                   [
                     { target: "human" as const, name: member.displayName, request: member.humanAvatarRequest },
-                    { target: "partner" as const, name: member.partnerName, request: member.partnerAvatarRequest },
+                    { target: "partner" as const, name: partnerDisplayName(member), request: member.partnerAvatarRequest },
                   ] as const
                 )
                   .filter((entry) => entry.request?.status === "pending")
