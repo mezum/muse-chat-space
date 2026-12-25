@@ -1417,7 +1417,12 @@ async function triageAndDispatch(
   let triageOk = false;
   const triageNamed = new Map<string, ProfileData>();
   try {
-    const verdict = await ctx.inference.complete(
+    // Triage is capped at 3 seconds: a slow verdict must not delay
+    // the reaction dispatch. On timeout/failure the obvious
+    // question/request fallback below still wakes the author's
+    // partner.
+    const verdict = await Promise.race([
+      ctx.inference.complete(
       messageTriagePrompt({
         authorLabel: message.authorLabel,
         authorPartnerName: authorProfile?.partnerName ?? null,
@@ -1434,9 +1439,13 @@ async function triageAndDispatch(
           reactPartnerNames: z.array(z.string().max(40)).max(16),
           reason: z.string().max(200),
         }),
-        timeout_secs: 15,
-      },
-    );
+        timeout_secs: 3,
+        },
+      ),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("triage timeout")), 3000),
+      ),
+    ]);
     important = verdict.important;
     triageOk = true;
     for (const name of verdict.reactPartnerNames) {
@@ -1452,6 +1461,19 @@ async function triageAndDispatch(
   const batch: { profile: ProfileData; casual: boolean }[] = [
     ...triageNamed.values(),
   ].map((profile) => ({ profile, casual: false }));
+  // Obvious question/request with nobody named and no triage pick
+  // (slow, failed, or missed it): the author's own partner answers.
+  const obviousAsk =
+    /[?？]|ください|お願い|教えて|してほしい|できるかな|何かな|どうかな/.test(message.body);
+  if (
+    obviousAsk &&
+    exactNamed.length === 0 &&
+    batch.length === 0 &&
+    authorProfile &&
+    candidates.some((p) => p.accountKey === authorProfile.accountKey)
+  ) {
+    batch.push({ profile: authorProfile, casual: false });
+  }
   // Random chime-in: invite one partner not already woken.
   if (triageOk && Math.random() < PARTNER_RANDOM_REACTION_PROBABILITY) {
     const woken = new Set([
@@ -1550,7 +1572,13 @@ async function clearPartnerActivities(
         and(
           eq(schema.partnerActivities.accountKey, accountKey),
           eq(schema.partnerActivities.messageId, messageId),
-          isNull(schema.partnerActivities.completedAt),
+          // addMessage may already have claimed completion before
+          // posting; still record which message completed it, but
+          // never overwrite an already-recorded completion.
+          or(
+            isNull(schema.partnerActivities.completedAt),
+            isNull(schema.partnerActivities.completedMessageId),
+          ),
         ),
       );
     return;
@@ -1581,23 +1609,24 @@ async function clearPartnerActivities(
 // assignment records its delivery state (dispatched -> relayed ->
 // acknowledged, or failed) and attempt count. An assignment the
 // target partner has not acknowledged is re-dispatched with backoff
-// (45s, 90s, 3, 6, then 12 minutes; at most 6 attempts, so a lost
-// first dispatch is retried within a minute). Casual
+// (30s, 1, 2, 4, then 8 minutes; at most 6 attempts, so a lost
+// first dispatch is retried within half a minute). Casual
 // assignments (random chime-in, partner chain) retry twice, then end
 // quietly. An exhausted named/question/request assignment is marked
 // failed and surfaced on the board with a resend button instead of
 // vanishing. Board reads run a pass while polling, and a per-minute
 // schedule (runDeliveryWatchdog, every 30 seconds) runs the same pass so delivery
 // progresses even while nobody has the board open.
-const REACTION_RETRY_DELAYS_MS = [45_000, 90_000, 180_000, 360_000, 720_000];
+const REACTION_RETRY_DELAYS_MS = [30_000, 60_000, 120_000, 240_000, 480_000];
 const REACTION_MAX_ATTEMPTS = 6;
 const REACTION_CASUAL_MAX_ATTEMPTS = 3;
 const REACTION_FAILED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
-const REACTION_RELAYED_GRACE_MS = 3 * 60 * 1000;
+const REACTION_RELAYED_GRACE_MS = 75_000;
+const REACTION_ACK_STALL_MS = 3 * 60 * 1000;
 
 function reactionRetryDelayMs(attempts: number): number {
   const index = Math.min(Math.max(attempts - 1, 0), REACTION_RETRY_DELAYS_MS.length - 1);
-  return REACTION_RETRY_DELAYS_MS[index] ?? 45_000;
+  return REACTION_RETRY_DELAYS_MS[index] ?? 30_000;
 }
 
 function reactionMaxAttempts(casual: boolean): number {
@@ -1665,14 +1694,27 @@ async function redispatchStalledReactions(
       .from(schema.partnerActivities)
       .where(
         and(
-          isNull(schema.partnerActivities.acknowledgedAt),
+          // Unacknowledged, or acknowledged (typing) but stalled
+          // for REACTION_ACK_STALL_MS without completing.
+          or(
+            isNull(schema.partnerActivities.acknowledgedAt),
+            lt(
+              schema.partnerActivities.acknowledgedAt,
+              new Date(now - REACTION_ACK_STALL_MS),
+            ),
+          ),
           ne(schema.partnerActivities.deliveryState, "failed"),
+          ne(schema.partnerActivities.deliveryState, "completed"),
+          isNull(schema.partnerActivities.completedAt),
         ),
       );
     for (const row of rows) {
       const delay = reactionRetryDelayMs(row.attempts);
       const lastDispatch = (row.dispatchedAt ?? row.createdAt).getTime();
-      if (now - lastDispatch < delay) continue;
+      const ackStalled =
+        row.acknowledgedAt !== null &&
+        now - row.acknowledgedAt.getTime() >= REACTION_ACK_STALL_MS;
+      if (!ackStalled && now - lastDispatch < delay) continue;
       // Relayed-acknowledgement grace: once the relay is confirmed,
       // the target partner still needs time to start and
       // acknowledge. Do not re-dispatch eagerly inside the grace
@@ -1689,7 +1731,13 @@ async function redispatchStalledReactions(
           // Optional chime-in: end quietly, no undelivered notice.
           await db
             .delete(schema.partnerActivities)
-            .where(eq(schema.partnerActivities.id, row.id));
+            .where(
+              and(
+                eq(schema.partnerActivities.id, row.id),
+                ne(schema.partnerActivities.deliveryState, "completed"),
+                isNull(schema.partnerActivities.completedAt),
+              ),
+            );
         } else {
           const marked = await db
             .update(schema.partnerActivities)
@@ -1702,8 +1750,16 @@ async function redispatchStalledReactions(
             .where(
               and(
                 eq(schema.partnerActivities.id, row.id),
-                isNull(schema.partnerActivities.acknowledgedAt),
+                or(
+                  isNull(schema.partnerActivities.acknowledgedAt),
+                  lt(
+                    schema.partnerActivities.acknowledgedAt,
+                    new Date(now - REACTION_ACK_STALL_MS),
+                  ),
+                ),
                 ne(schema.partnerActivities.deliveryState, "failed"),
+                ne(schema.partnerActivities.deliveryState, "completed"),
+                isNull(schema.partnerActivities.completedAt),
               ),
             )
             .returning();
@@ -1736,17 +1792,30 @@ async function redispatchStalledReactions(
           relayTokenHash: await hashTaskToken(relayToken),
           deliveryState: "dispatched",
           relayedAt: null,
+          acknowledgedAt: null,
           attempts: row.attempts + 1,
           updatedAt: claimedAt,
         })
         .where(
           and(
             eq(schema.partnerActivities.id, row.id),
-            isNull(schema.partnerActivities.acknowledgedAt),
+            or(
+              isNull(schema.partnerActivities.acknowledgedAt),
+              lt(
+                schema.partnerActivities.acknowledgedAt,
+                new Date(now - REACTION_ACK_STALL_MS),
+              ),
+            ),
             ne(schema.partnerActivities.deliveryState, "failed"),
+            ne(schema.partnerActivities.deliveryState, "completed"),
+            isNull(schema.partnerActivities.completedAt),
             or(
               isNull(schema.partnerActivities.dispatchedAt),
               lt(schema.partnerActivities.dispatchedAt, new Date(now - delay)),
+              lt(
+                schema.partnerActivities.acknowledgedAt,
+                new Date(now - REACTION_ACK_STALL_MS),
+              ),
             ),
           ),
         )
@@ -1775,7 +1844,13 @@ async function redispatchStalledReactions(
             attempts: row.attempts,
             dispatchedAt: new Date(now - delay),
           })
-          .where(eq(schema.partnerActivities.id, row.id));
+          .where(
+            and(
+              eq(schema.partnerActivities.id, row.id),
+              ne(schema.partnerActivities.deliveryState, "completed"),
+              isNull(schema.partnerActivities.completedAt),
+            ),
+          );
       }
     }
   } catch {
@@ -2689,9 +2764,16 @@ export const Actions = {
             reacting: [],
           };
         }
+        const claimedAt = new Date();
         const claimed = await db
           .update(schema.partnerActivities)
-          .set({ completedAt: new Date(), deliveryState: "completed" })
+          .set({
+            completedAt: claimedAt,
+            deliveryState: "completed",
+            acknowledgedAt: claimedAt,
+            expiresAt: claimedAt,
+            updatedAt: claimedAt,
+          })
           .where(
             and(
               eq(schema.partnerActivities.accountKey, me.accountKey),
@@ -2736,7 +2818,12 @@ export const Actions = {
         if (claimedAssignment && me.accountKey && me.reactionActivity) {
           await db
             .update(schema.partnerActivities)
-            .set({ completedAt: null, deliveryState: "acknowledged" })
+            .set({
+              completedAt: null,
+              deliveryState: "acknowledged",
+              expiresAt: new Date(Date.now() + PARTNER_ACTIVITY_TTL_MS),
+              updatedAt: new Date(),
+            })
             .where(
               and(
                 eq(schema.partnerActivities.accountKey, me.accountKey),
@@ -2842,6 +2929,30 @@ export const Actions = {
         await db.delete(schema.reactions).where(eq(schema.reactions.id, existing.id));
         ctx.invalidateQueries();
         return { active: false };
+      }
+      // Claim the assignment atomically before reacting, so a
+      // duplicate task cannot toggle the reaction back off and the
+      // typing line clears at once.
+      if (me.reactionActivity && me.accountKey) {
+        const claimedAt = new Date();
+        const claimed = await db
+          .update(schema.partnerActivities)
+          .set({
+            completedAt: claimedAt,
+            deliveryState: "completed",
+            acknowledgedAt: claimedAt,
+            expiresAt: claimedAt,
+            updatedAt: claimedAt,
+          })
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, me.accountKey),
+              eq(schema.partnerActivities.messageId, me.reactionActivity.messageId),
+              isNull(schema.partnerActivities.completedAt),
+            ),
+          )
+          .returning();
+        if (claimed.length === 0) return { active: true };
       }
       await db.insert(schema.reactions).values({
         messageId: args.id,
