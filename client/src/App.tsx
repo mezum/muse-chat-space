@@ -1089,7 +1089,14 @@ export function App() {
 // the always-visible counterpart of the per-icon status in settings,
 // so a long generation never looks like nothing is happening.
 function PartnerStatusLines({ board }: { board: Board }) {
-  const typingNames = [...new Set(board.activities.map((a) => a.partnerName))];
+  // Never let a typing line outlive its expiry, even between polls.
+  const typingNames = [
+    ...new Set(
+      board.activities
+        .filter((a) => new Date(a.expiresAt).getTime() > Date.now())
+        .map((a) => a.partnerName),
+    ),
+  ];
   const now = Date.now();
   const iconLines: string[] = [];
   for (const member of board.members) {
