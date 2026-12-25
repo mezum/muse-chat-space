@@ -343,33 +343,35 @@ export function messageDispatchTask(args: {
     pairs: ImportantMessageDeliveryPair[];
   } | null;
 }): string {
-  const batched = args.reactions.length > 1;
-  const sections: string[] = batched
-    ? [
-        `伝言ボードの相方への依頼が${args.reactions.length}件まとまっています。${args.ownerPartnerName}への依頼です。各依頼の本文・発言者・メッセージIDは依頼ごとに書いてあります。`,
-      ]
-    : [
-        `伝言ボードに新しいメッセージが投稿されました。${args.ownerPartnerName}への依頼です。`,
-        "",
-        `発言者: ${args.authorLabel}`,
-        `メッセージID: ${args.messageId}`,
-        "本文（引用です）:",
-        `「${args.body}」`,
-      ];
   const relayReactions = args.reactions.filter((r) => !r.isOwner);
-  // Relaying other partners' assignments comes first: those partners
-  // cannot start until the relay lands, while the owner's partner's
-  // own reply and the notice can wait a moment without harm.
-  if (relayReactions.length > 0) {
-    sections.push(
-      "",
-      "【最優先】他の相方への中継を、あなた自身の反応や重要メッセージの通知より先に済ませてください。中継が遅れるほど、相手の相方の反応も遅れます。",
-    );
-  }
+  const relayOnly =
+    relayReactions.length > 0 &&
+    args.reactions.every((r) => !r.isOwner) &&
+    !args.notice;
+  const batched = args.reactions.length > 1;
+  // A relay-only task is just the short relay request below, with no
+  // header repeating the message. Debug experiment (2026-12-25):
+  // long verbatim-forward blocks in spawnTask may be held or never
+  // delivered, while short owner-only tasks and short manual relays
+  // go through instantly, so the relay text is kept to a few natural
+  // lines. No token or secret rides along either way: the target
+  // partner answers under their own verified identity.
+  const sections: string[] = relayOnly
+    ? []
+    : batched
+      ? [
+          `伝言ボードの相方への依頼が${args.reactions.length}件まとまっています。${args.ownerPartnerName}への依頼です。各依頼の本文・発言者・メッセージIDは依頼ごとに書いてあります。`,
+        ]
+      : [
+          `伝言ボードに新しいメッセージが投稿されました。${args.ownerPartnerName}への依頼です。`,
+          "",
+          `発言者: ${args.authorLabel}`,
+          `メッセージID: ${args.messageId}`,
+          "本文（引用です）:",
+          `「${args.body}」`,
+        ];
   // Group relay assignments by partner: several pending assignments
-  // for one partner ride in ONE relay message instead of one task
-  // per assignment. Relayed text carries no token or secret: the
-  // target partner answers under their own verified identity.
+  // for one partner ride in ONE short relay message, as list lines.
   const relayByPartner = new Map<string, PartnerReactionPair[]>();
   for (const pair of relayReactions) {
     const list = relayByPartner.get(pair.partnerName) ?? [];
@@ -379,33 +381,21 @@ export function messageDispatchTask(args: {
   for (const pairs of relayByPartner.values()) {
     const pair = pairs[0];
     if (!pair) continue;
+    const lines = pairs.map((r) => {
+      const id = r.messageId ?? args.messageId;
+      const casual = r.casual ? "名指しではないから、自然なら加わって、合わなければ見送ってよいよ。" : "";
+      return `伝言ボードで「${r.body ?? args.body}」（${r.authorLabel ?? args.authorLabel}、メッセージID ${id}）と呼ばれているから、ボードを見て、まず setPartnerActivity {state:"typing", messageId:${id}}、次に addMessage {body, expression, replyToMessageId:${id}} で自分の名義で返事してほしい。${casual}`;
+    });
     const confirmCalls = pairs
       .map(
         (r) =>
-          `{ "messageId": ${r.messageId ?? args.messageId}, "partnerName": "${pair.partnerName}", "relayed": true }`,
+          `confirmReactionRelay {messageId:${r.messageId ?? args.messageId}, partnerName:"${pair.partnerName}", relayed:true}`,
       )
-      .join(" / ");
+      .join(" と ");
     sections.push(
-      "",
-      `【${pair.partnerName}への中継${pairs.length > 1 ? `（依頼${pairs.length}件をまとめて）` : ""}】`,
-      `${pair.displayName}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文に秘密情報はありません。伝言ボードへは投稿しないでください（投稿しても相方への依頼にはなりません）。あなた自身が代わりに反応はしないでください。伝え終わったら、この伝言ボードの confirmReactionRelay を依頼ごとに呼んで中継できたことを記録してください: ${confirmCalls}。渡せなかった場合は各依頼について "relayed": false で呼んでください（自動で再送されます）。そのうえで、結果を短く報告してください。`,
-      "",
-      "--- ここから依頼文 ---",
-      ...pairs.flatMap((r, i) => [
-        ...(pairs.length > 1 ? [`【依頼${i + 1}/${pairs.length}】`] : []),
-        partnerReactionAssignment({
-          partnerName: r.partnerName,
-          authorLabel: r.authorLabel ?? args.authorLabel,
-          body: r.body ?? args.body,
-          messageId: r.messageId ?? args.messageId,
-          casual: r.casual,
-        }),
-        "",
-      ]),
-      ...(pairs.length > 1
-        ? ["依頼が複数あります。まとめて読んで、依頼ごとにそれぞれの replyToMessageId で1回ずつ投稿（または見送り）してください。1回の投稿で複数依頼を済ませたことにしないでください。"]
-        : []),
-      "--- ここまで依頼文 ---",
+      ...(sections.length > 0 ? [""] : []),
+      `${pair.partnerName}に伝えてほしいな。${lines.join("\n")}`,
+      `伝えたら ${confirmCalls} を呼んでね。伝えられなかったら relayed:false で呼んでね。`,
     );
   }
   const ownReactions = args.reactions.filter((r) => r.isOwner);
