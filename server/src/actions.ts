@@ -39,6 +39,7 @@ import {
   messageTriagePrompt,
   newMemberProfilePrompt,
   stickerAutoTagPrompt,
+  type PartnerReactionPair,
 } from "./prompts";
 import { serverDict } from "./dict";
 
@@ -1331,7 +1332,7 @@ async function triageAndDispatch(
     } | null,
     dedupeSuffix: string,
   ): Promise<boolean> => {
-    const reactions = [];
+    const reactions: PartnerReactionPair[] = [];
     if (batch.length > 0) {
       const now = new Date();
       const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
@@ -2063,7 +2064,7 @@ async function afterPartnerPost(
     }
     const ownerProfile = profiles.find((profile) => profile.accountKey === "owner");
     const now = new Date();
-    const reactions = [];
+    const reactions: PartnerReactionPair[] = [];
     for (const { profile, casual } of targets) {
       const inFlight = await inFlightDispatch(ctx, profile.accountKey, posted.id);
       const token = newTaskToken();
