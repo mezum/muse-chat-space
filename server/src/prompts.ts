@@ -153,7 +153,7 @@ export function avatarRequestTask(args: {
     : [
         `${args.ownerPartnerName}へ: 次のアイコン作成依頼を、${args.displayName}${
           args.systemName ? `（システム名: ${args.systemName}）` : ""
-        }の相方${args.partnerName}へ1通でそのまま伝えてください。あなた自身が生成・アップロードはしないでください。伝え終わったら、その旨を短く報告してください。`,
+        }の相方${args.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が生成・アップロードはしないでください。伝え終わったら、その旨を短く報告してください。`,
         "",
         "--- ここから依頼文 ---",
         assignment,
@@ -342,7 +342,7 @@ export function messageDispatchTask(args: {
     sections.push(
       "",
       `【${pair.partnerName}への中継】`,
-      `${pair.displayName}${systemNote}の相方${pair.partnerName}へ、次の依頼文を1通でそのまま伝えてください。あなた自身が代わりに反応はしないでください。伝え終わったら、その旨を短く報告してください。`,
+      `${pair.displayName}${systemNote}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が代わりに反応はしないでください。伝え終わったら、その旨を短く報告してください。`,
       "",
       "--- ここから依頼文 ---",
       partnerReactionAssignment({
