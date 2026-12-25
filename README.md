@@ -91,6 +91,7 @@ https://github.com/mezum/muse-chat-space の最新版を元に、
 - `README.md`: このファイル
 - `docs/`
   - `sample.svg`: サンプル画像
+  - `sample.html`: サンプル画像の元になった静的 HTML
 - `space.json`: スペースの名前と slug などのメタデータ
 - `package.json`: 依存関係とビルドコマンド
 - `bunfig.toml`: Bun の設定
