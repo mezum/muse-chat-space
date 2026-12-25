@@ -15,7 +15,7 @@
 // arguments.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 import {
@@ -857,6 +857,10 @@ async function dispatchAvatarRequests(
   profile: ProfileData,
   requests: AvatarRequestRow[],
   requestedByLabel: string,
+  // Re-dispatches of a stalled request pass their claim time so the
+  // task dedupe key differs from the first attempt's; without it a
+  // retry would be swallowed as a duplicate of the lost original.
+  attemptKey?: string,
 ): Promise<boolean> {
   const ownerProfile = await loadProfile(ctx, "owner");
   const ownerPartnerName = ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel;
@@ -879,7 +883,7 @@ async function dispatchAvatarRequests(
   });
   try {
     const result = await ctx.agent.spawnTask(task, {
-      dedupeKey: `message-board-avatar-request-${requests.map((r) => r.id).join("-")}`,
+      dedupeKey: `message-board-avatar-request-${requests.map((r) => r.id).join("-")}${attemptKey ? `-${attemptKey}` : ""}`,
     });
     if (result.ok) {
       // Record delivery so the status line can tell "waiting for the
@@ -887,7 +891,9 @@ async function dispatchAvatarRequests(
       const db = ctx.db<typeof schema>();
       await db
         .update(schema.avatarRequests)
-        .set({ dispatchedAt: new Date(), updatedAt: new Date() })
+        // updatedAt is the progress clock for stall detection, so a
+        // (re-)dispatch must not reset it.
+        .set({ dispatchedAt: new Date() })
         .where(
           inArray(
             schema.avatarRequests.id,
@@ -899,6 +905,88 @@ async function dispatchAvatarRequests(
     return result.ok;
   } catch {
     return false;
+  }
+}
+
+// Stall watchdog for icon requests. The first dispatch can be lost
+// (relay never arrives, partner never starts) and then the request
+// sits at 依頼済み forever, because nothing re-sends it. Board reads
+// poll while a request is pending, so listBoard runs this check:
+// a request the partner has not acknowledged 10 minutes after the
+// last dispatch, or one with no upload progress for 30 minutes, is
+// claimed by stamping dispatchedAt (conditional, so concurrent polls
+// cannot double-send) and dispatched again with a fresh dedupe key.
+// The claim stamp doubles as the cooldown: the next retry is at
+// least another interval away.
+const AVATAR_UNACKED_STALL_MS = 10 * 60 * 1000;
+const AVATAR_NO_PROGRESS_STALL_MS = 30 * 60 * 1000;
+
+async function redispatchStalledAvatarRequests(
+  ctx: Ctx,
+  profiles: ProfileData[],
+): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const pending = await db
+      .select()
+      .from(schema.avatarRequests)
+      .where(eq(schema.avatarRequests.status, "pending"));
+    if (pending.length === 0) return;
+    const now = Date.now();
+    const stalled = pending.filter((r) => {
+      const lastDispatch = (r.dispatchedAt ?? r.createdAt).getTime();
+      if (!r.acknowledgedAt) return now - lastDispatch >= AVATAR_UNACKED_STALL_MS;
+      return (
+        now - r.updatedAt.getTime() >= AVATAR_NO_PROGRESS_STALL_MS &&
+        now - lastDispatch >= AVATAR_NO_PROGRESS_STALL_MS
+      );
+    });
+    if (stalled.length === 0) return;
+    const byAccount = new Map<string, AvatarRequestRow[]>();
+    for (const r of stalled) {
+      const list = byAccount.get(r.accountKey) ?? [];
+      list.push(r);
+      byAccount.set(r.accountKey, list);
+    }
+    for (const [accountKey, requests] of byAccount) {
+      const profile = profiles.find((p) => p.accountKey === accountKey);
+      if (!profile) continue;
+      // Claim: only rows whose dispatchedAt is still the stale value
+      // (or null) move to now; a concurrent poll that already claimed
+      // them leaves nothing for this one.
+      const claimedAt = new Date(now);
+      const claimed = await db
+        .update(schema.avatarRequests)
+        .set({ dispatchedAt: claimedAt })
+        .where(
+          and(
+            inArray(
+              schema.avatarRequests.id,
+              requests.map((r) => r.id),
+            ),
+            eq(schema.avatarRequests.status, "pending"),
+            or(
+              isNull(schema.avatarRequests.dispatchedAt),
+              lt(
+                schema.avatarRequests.dispatchedAt,
+                new Date(now - AVATAR_UNACKED_STALL_MS),
+              ),
+            ),
+          ),
+        )
+        .returning();
+      if (claimed.length === 0) continue;
+      await dispatchAvatarRequests(
+        ctx,
+        profile,
+        claimed,
+        profile.displayName,
+        String(Math.floor(now / 60_000)),
+      );
+    }
+  } catch {
+    // A failed watchdog pass must never fail the board read; the next
+    // poll retries.
   }
 }
 
@@ -1625,6 +1713,9 @@ export const Actions = {
         };
       }
       const profiles = await loadProfiles(ctx);
+      // Re-send icon assignments that stalled at 依頼済み (see the
+      // watchdog above); polling while pending drives the retries.
+      await redispatchStalledAvatarRequests(ctx, profiles);
       // Include my provisional profile in the member list until the real
       // one is created, so settings and tabs already know me.
       const memberProfiles =
