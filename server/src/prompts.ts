@@ -2,9 +2,11 @@
 // inference prompts, and the action descriptions an AI reads before
 // calling an action. Display text for people lives in
 // client/src/dict.ts instead; the server returns message codes for
-// that (see message-codes.ts). Values that vary per call (names,
-// request ids, message bodies) arrive as parameters, so the wording
-// can be reviewed and reworded here in one place.
+// that (see message-codes.ts), and strings the server stores or
+// compares against (fallback names, reserved tab names) live in
+// server/src/dict.ts. Values that vary per call (names, request ids,
+// message bodies) arrive as parameters, so the wording can be
+// reviewed and reworded here in one place.
 
 export type ExpressionKey =
   | "normal"
@@ -67,13 +69,19 @@ export function avatarFormatSpec(): string {
 // character concepts the icon requests carry as a hint.
 export function newMemberProfilePrompt(args: {
   displayName: string;
+  // True while displayName is only a placeholder because the system
+  // gave no name. Passed as state so the instruction never depends on
+  // what the placeholder text happens to be.
+  displayNameProvisional: boolean;
   takenNames: Iterable<string>;
 }): string {
   return [
     "家族の伝言ボードに新しいメンバーが参加しました。相方（その人のAIパートナー）の名前と、アイコン用キャラクター設定を作ってください。",
     `メンバーの表示名: ${args.displayName}`,
     `既にいる名前（重複禁止）: ${[...args.takenNames].join("、") || "なし"}`,
-    "partnerName: 2〜6文字程度のかわいい名前。displayName が「新しいメンバー」の場合だけ、nickname に本人の呼び名（3〜8文字）も作ってください。それ以外は nickname を空にしてください。",
+    args.displayNameProvisional
+      ? "partnerName: 2〜6文字程度のかわいい名前。表示名はまだ仮置きなので、nickname に本人の呼び名（3〜8文字）も作ってください。"
+      : "partnerName: 2〜6文字程度のかわいい名前。表示名は確定しているので、nickname は空にしてください。",
     "humanConcept / partnerConcept: アイコンイラスト用のキャラクター設定を日本語で短く（動物モチーフや色など）。実在の人物に似せないでください。",
   ].join("\n");
 }

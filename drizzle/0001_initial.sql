@@ -32,6 +32,7 @@ CREATE TABLE member_profiles (
   account_key text NOT NULL,
   system_name text,
   display_name text NOT NULL,
+  display_name_provisional integer NOT NULL DEFAULT 0,
   partner_name text NOT NULL,
   short_name text NOT NULL,
   partner_can_speak integer NOT NULL DEFAULT 1,

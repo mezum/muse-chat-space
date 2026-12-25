@@ -34,6 +34,7 @@ import {
   newMemberProfilePrompt,
   stickerAutoTagPrompt,
 } from "./prompts";
+import { serverDict } from "./dict";
 
 const expressionSchema = z.enum([
   "normal",
@@ -60,6 +61,10 @@ interface ProfileData {
   accountKey: string;
   systemName: string | null;
   displayName: string;
+  // True while displayName is only a placeholder because the system
+  // gave no name. Tracked as state, never inferred from the name
+  // string: a member may genuinely be called the placeholder text.
+  displayNameProvisional: boolean;
   partnerName: string;
   shortName: string;
   partnerCanSpeak: boolean;
@@ -190,36 +195,24 @@ function cleanName(name: string | null | undefined): string | null {
 }
 
 function shortFromDisplay(displayName: string): string {
-  const short = displayName.replace(/(さん|くん|ちゃん)$/, "").trim();
+  const short = displayName.replace(serverDict.honorificSuffixPattern, "").trim();
   return (short.length > 0 ? short : displayName).slice(0, 10);
 }
 
-const FALLBACK_PARTNER_NAMES = [
-  "ぽてと",
-  "もち",
-  "こむぎ",
-  "あずき",
-  "ゆず",
-  "そら",
-  "ほし",
-  "つき",
-  "かぜ",
-  "うみ",
-  "もり",
-  "はな",
-];
-
 function fallbackPartnerName(accountKey: string): string {
-  return FALLBACK_PARTNER_NAMES[hashCode(accountKey) % FALLBACK_PARTNER_NAMES.length] ?? "もち";
+  const names = serverDict.fallbackPartnerNames;
+  return names[hashCode(accountKey) % names.length] ?? serverDict.fallbackPartnerName;
 }
 
 function provisionalProfile(me: Caller): ProfileData | null {
   if (!me.accountKey) return null;
-  const displayName = cleanName(me.systemName) ?? "新しいメンバー";
+  const systemName = cleanName(me.systemName);
+  const displayName = systemName ?? serverDict.defaultDisplayName;
   return {
     accountKey: me.accountKey,
-    systemName: cleanName(me.systemName),
+    systemName,
     displayName,
+    displayNameProvisional: systemName === null,
     partnerName: fallbackPartnerName(me.accountKey),
     shortName: shortFromDisplay(displayName),
     partnerCanSpeak: true,
@@ -261,7 +254,7 @@ async function loadProfile(ctx: Ctx, accountKey: string): Promise<ProfileData | 
 function uniqueName(base: string, taken: Set<string>): string {
   if (!taken.has(base)) return base;
   for (let n = 2; n < 100; n++) {
-    const candidate = `${base}（${n}）`.slice(0, 20);
+    const candidate = serverDict.uniqueNameCandidate(base, n).slice(0, 20);
     if (!taken.has(candidate)) return candidate;
   }
   return base;
@@ -300,11 +293,13 @@ async function ensureProfile(
 
   let initial: ProfileData | null = null;
   if (!initial) {
-    const displayName = uniqueName(cleanName(me.systemName) ?? "新しいメンバー", taken);
+    const systemName = cleanName(me.systemName);
+    const displayName = uniqueName(systemName ?? serverDict.defaultDisplayName, taken);
     initial = {
       accountKey: me.accountKey,
-      systemName: cleanName(me.systemName),
+      systemName,
       displayName,
+      displayNameProvisional: systemName === null,
       partnerName: uniqueName(fallbackPartnerName(me.accountKey), new Set([...taken, displayName])),
       shortName: uniqueShortName(shortFromDisplay(displayName), profiles, me.accountKey),
       partnerCanSpeak: true,
@@ -343,7 +338,11 @@ async function ensureProfile(
   let profile: ProfileData = { ...initial, exists: true };
   try {
     const verdict = await ctx.inference.complete(
-      newMemberProfilePrompt({ displayName: profile.displayName, takenNames: taken }),
+      newMemberProfilePrompt({
+        displayName: profile.displayName,
+        displayNameProvisional: profile.displayNameProvisional,
+        takenNames: taken,
+      }),
       {
         schema: z.object({
           partnerName: z.string().max(20),
@@ -358,12 +357,24 @@ async function ensureProfile(
     // Someone may have renamed themselves in settings while generation
     // was running; their edit wins over the generated names.
     const current = (await loadProfile(ctx, profile.accountKey)) ?? profile;
-    const displayName =
-      current.displayName !== profile.displayName
-        ? current.displayName
-        : profile.displayName === "新しいメンバー" && nickname
-          ? uniqueName(nickname, taken)
-          : profile.displayName;
+    // A rename during generation wins — including renaming to the
+    // placeholder text itself, which flips the provisional flag off
+    // without changing the string.
+    const renamedDuringGeneration =
+      current.displayName !== profile.displayName ||
+      (profile.displayNameProvisional && !current.displayNameProvisional);
+    const adoptNickname =
+      !renamedDuringGeneration && profile.displayNameProvisional && nickname !== null;
+    const displayName = renamedDuringGeneration
+      ? current.displayName
+      : adoptNickname
+        ? uniqueName(nickname, taken)
+        : profile.displayName;
+    const displayNameProvisional = adoptNickname
+      ? false
+      : renamedDuringGeneration
+        ? current.displayNameProvisional
+        : profile.displayNameProvisional;
     const partnerName =
       current.partnerName !== profile.partnerName
         ? current.partnerName
@@ -374,6 +385,7 @@ async function ensureProfile(
     profile = {
       ...current,
       displayName,
+      displayNameProvisional,
       partnerName,
       shortName:
         displayName === current.displayName
@@ -386,6 +398,7 @@ async function ensureProfile(
       .update(schema.memberProfiles)
       .set({
         displayName: profile.displayName,
+        displayNameProvisional: profile.displayNameProvisional,
         partnerName: profile.partnerName,
         shortName: profile.shortName,
         avatarConcept: profile.avatarConcept,
@@ -454,7 +467,9 @@ async function resolveIdentity(
   let actorLabel: string | null = null;
   if (me.onBehalfOf) {
     const ownerProfile = await loadProfile(ctx, "owner");
-    actorLabel = `${ownerProfile?.partnerName ?? "相方"}経由`;
+    actorLabel = serverDict.viaPartnerLabel(
+      ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
+    );
   }
   const canManageProfile = me.direct && me.canWrite && me.accountKey !== null;
   return {
@@ -464,7 +479,7 @@ async function resolveIdentity(
       ? me.isAgent
         ? profile.partnerName
         : profile.displayName
-      : "メンバーの誰か",
+      : serverDict.fallbackMemberLabel,
     actorLabel,
     byOwner: me.isOwner,
     byMuse: me.accountKey && me.accountKey !== "owner" ? me.accountKey : null,
@@ -873,7 +888,7 @@ async function dispatchAvatarRequests(
   requestedByLabel: string,
 ): Promise<boolean> {
   const ownerProfile = await loadProfile(ctx, "owner");
-  const ownerPartnerName = ownerProfile?.partnerName ?? "相方";
+  const ownerPartnerName = ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel;
   const task = avatarRequestTask({
     isOwnerPair: profile.accountKey === "owner",
     ownerPartnerName,
@@ -949,8 +964,8 @@ async function notifyIfImportant(
 ): Promise<boolean> {
   const profiles = await loadProfiles(ctx);
   const ownerProfile = profiles.find((p) => p.accountKey === "owner");
-  const ownerName = ownerProfile?.displayName ?? "オーナー";
-  const ownerPartnerName = ownerProfile?.partnerName ?? "相方";
+  const ownerName = ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel;
+  const ownerPartnerName = ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel;
 
   // Recipients per pair: the person unless they wrote it, the partner
   // unless they wrote it or their speaking is switched off (a muted
@@ -1129,16 +1144,17 @@ async function postStickerMessage(
 // would be indistinguishable from a fixed tab in the picker. The
 // recently-used tabs are one per member pair, so the reserved set
 // follows the current profiles (plus the two original tab names).
-// These strings must match the client's tab labels in dict.ts
+// The reserved names live in server/src/dict.ts (fixedStickerTabs)
+// and must match the client's tab labels in client/src/dict.ts
 // (sticker.other / sticker.all / sticker.recentTab): the comparison is
 // against what the user typed, so the server has to know the exact
-// display text here even though it no longer sends it.
+// display text even though it no longer sends it.
 async function reservedCategoryNames(ctx: Ctx): Promise<Set<string>> {
   const profiles = await loadProfiles(ctx);
   return new Set([
-    "その他",
-    "全部",
-    ...profiles.map((profile) => `${profile.shortName}が最近使用`),
+    serverDict.fixedStickerTabs.other,
+    serverDict.fixedStickerTabs.all,
+    ...profiles.map((profile) => serverDict.fixedStickerTabs.recentTab(profile.shortName)),
   ]);
 }
 
@@ -1574,7 +1590,7 @@ export const Actions = {
         ),
       );
       const ownerPartnerName =
-        profiles.find((p) => p.accountKey === "owner")?.partnerName ?? "相方";
+        profiles.find((p) => p.accountKey === "owner")?.partnerName ?? serverDict.fallbackPartnerLabel;
       const expressionMap = await loadExpressionUrlMap(
         ctx,
         memberProfiles.map((profile) => profile.accountKey),
@@ -1596,7 +1612,7 @@ export const Actions = {
             // partner's current name; anything else stored passes
             // through as raw text.
             actor:
-              row.actorLabel && row.actorLabel.endsWith("経由")
+              row.actorLabel && row.actorLabel.endsWith(serverDict.viaPartnerSuffix)
                 ? serverMessage("label.via_partner", { name: ownerPartnerName })
                 : row.actorLabel
                   ? serverMessage("label.raw", { text: row.actorLabel })
@@ -2192,7 +2208,8 @@ export const Actions = {
       if (me.isAgent && (args.displayName !== undefined || args.partnerCanSpeak !== undefined)) {
         throw messageError("error.profile_person_fields_self_only");
       }
-      const displayName = cleanName(args.displayName) ?? profile.displayName;
+      const requestedDisplayName = cleanName(args.displayName);
+      const displayName = requestedDisplayName ?? profile.displayName;
       const partnerName = cleanName(args.partnerName) ?? profile.partnerName;
       if (displayName === partnerName) {
         throw messageError("error.same_name_not_allowed");
@@ -2209,6 +2226,10 @@ export const Actions = {
         .update(schema.memberProfiles)
         .set({
           displayName,
+          // Explicitly choosing a name settles it, even when the
+          // chosen name is the placeholder text itself.
+          displayNameProvisional:
+            requestedDisplayName !== null ? false : profile.displayNameProvisional,
           partnerName,
           // The 最近使用 tab follows a rename, but an unchanged name
           // keeps its established short form.

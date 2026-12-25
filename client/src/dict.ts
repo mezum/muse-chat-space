@@ -6,10 +6,12 @@
 // The server never sends display wording: action errors, validation
 // failures, and computed labels arrive as a message code plus
 // parameters (see server/src/message-codes.ts), and `serverMessages`
-// below turns each code into its sentence. Only AI-facing instruction
-// text (icon-request assignments, notification tasks, inference
-// prompts) stays on the server, in actions.ts, because a model reads
-// it rather than the user.
+// below turns each code into its sentence. AI-facing instruction text
+// (icon-request assignments, notification tasks, inference prompts)
+// stays on the server in server/src/prompts.ts, because a model reads
+// it rather than the user; strings the server stores or compares
+// against (fallback names, reserved tab names) are in
+// server/src/dict.ts.
 
 import type {
   MessageCode,
@@ -221,6 +223,9 @@ export const dict = {
   },
 
   sticker: {
+    // Fixed tab names: the server reserves these so no category can
+    // take them, comparing against server/src/dict.ts
+    // (fixedStickerTabs). Change both sides together.
     other: "その他",
     all: "全部",
     recentTab: (shortName: string) => `${shortName}が最近使用`,
