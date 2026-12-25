@@ -141,7 +141,7 @@ export function App() {
             m.partnerAvatarRequest?.status === "pending",
         ) ??
           false);
-      return busy ? 5_000 : 15_000;
+      return busy ? 3_000 : 15_000;
     },
   });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["board"] });

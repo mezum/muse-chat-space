@@ -288,9 +288,10 @@ export function partnerReactionAssignment(args: {
     "このタスクは本人確認（viewer）なしで動くため、伝言ボードのアクションを呼ぶときは必ず引数にこの taskToken を含めてください。taskToken がないと「メンバーではない」と拒否されます。反応は必ず相方であるあなた自身の発言として投稿してください。taskToken なしで投稿して本人の発言になってしまうのは禁止です。拒否されたら、token なしで再投稿せず、その旨を報告してください。",
     "",
     "進め方:",
-    "- まずこの伝言ボードの setPartnerActivity を { \"state\": \"typing\", \"messageId\": " + args.messageId + " } で1回呼んでください。入力欄の上の「入力中」表示が、あなたが反応を始めた状態に更新されます。",
-    `- 投稿前に listBoard（taskToken 付き）で me.label が「${args.partnerName}」になっているか確認してください。本人の名前や他の相方の名前になっていたら、その名義で投稿せず、名義が合わないことを報告してください。名指しでも、そうでない加わりでも、反応は必ずあなた自身（${args.partnerName}）の名義で投稿してください。`,
-    "- 必要なら listBoard で直近の流れを確認してから、addMessage で返信するか、toggleReaction で「見たよ」／ハートを付けてください。表情は内容に合わせて選んでください。",
+    "- 反応できる場合は、addMessage（taskToken 付き）で1回投稿するだけで完了です。投稿前の確認呼び出しや setPartnerActivity の typing 呼び出しは不要です（「入力中」表示は依頼時点で出ていて、投稿で自動的に消えます）。表情は内容に合わせて選んでください。名指しでも、そうでない加わりでも、反応は必ずあなた自身（" + args.partnerName + "）の名義で投稿してください。",
+    "- 直近の流れを確認したい場合だけ listBoard（taskToken 付き）を呼んでください。そのとき me.label が本人の名前や他の相方の名前になっていたら、その名義で投稿せず、名義が合わないことを報告してください。",
+    "- 投稿の代わりに toggleReaction で「見たよ」／ハートを付けても反応として完了します。",
+    "- この依頼は再送で重複して届くことがあります。すでに答えた依頼の重複だった場合、サーバー側で二重投稿は防がれるので、同じ内容を投稿し直さず静かに終了してください。",
     "- 返信は短く、ボードの会話として自然な長さにしてください。同じ内容を重複して投稿しないでください。",
     "- 反応しない方がよいと判断したら、投稿せず setPartnerActivity を { \"state\": \"done\", \"messageId\": " + args.messageId + " } で呼んで「入力中」表示を消してください。",
     "- 本人（あなたの人間）への連絡が必要な内容なら、ボードでの反応とは別に、普段の方法で本人にも伝えてください。",
@@ -327,18 +328,13 @@ export function messageDispatchTask(args: {
   ];
   const ownReaction = args.reactions.find((r) => r.isOwner);
   const relayReactions = args.reactions.filter((r) => !r.isOwner);
-  if (ownReaction) {
+  // Relaying other partners' assignments comes first: those partners
+  // cannot start until the relay lands, while the owner's partner's
+  // own reply and the notice can wait a moment without harm.
+  if (relayReactions.length > 0) {
     sections.push(
       "",
-      "【あなたの反応】",
-      partnerReactionAssignment({
-        partnerName: args.ownerPartnerName,
-        authorLabel: args.authorLabel,
-        body: args.body,
-        messageId: args.messageId,
-        taskToken: ownReaction.taskToken,
-        casual: ownReaction.casual,
-      }),
+      "【最優先】他の相方への中継を、あなた自身の反応や重要メッセージの通知より先に済ませてください。中継が遅れるほど、相手の相方の反応も遅れます。",
     );
   }
   for (const pair of relayReactions) {
@@ -358,6 +354,20 @@ export function messageDispatchTask(args: {
         casual: pair.casual,
       }),
       "--- ここまで依頼文 ---",
+    );
+  }
+  if (ownReaction) {
+    sections.push(
+      "",
+      "【あなたの反応】",
+      partnerReactionAssignment({
+        partnerName: args.ownerPartnerName,
+        authorLabel: args.authorLabel,
+        body: args.body,
+        messageId: args.messageId,
+        taskToken: ownReaction.taskToken,
+        casual: ownReaction.casual,
+      }),
     );
   }
   if (args.notice) {
@@ -426,7 +436,7 @@ export function boardUpdateTask(args: {
 // place; the action definitions in actions.ts reference these by name.
 export const actionDescriptions = {
   listBoard: "Lists notes on the message board — pinned first, then newest, at most 200 — with who saw or hearted each one, which partners are currently reacting (typing, shown above the composer), the member profiles (each person and their Muse partner, with names, icons, and whether the partner may speak), and who is asking. A note's own author marking it seen is shown as 完了 (done) rather than 見たよ. Names and icons are the current profile ones, so a rename in settings also updates old messages. A partner working an assignment from a background task passes the taskToken from the task text.",
-  addMessage: "Posts a new message to the message board under the caller's household name. Line breaks in the body are kept and shown as written. Each member's Muse partner posts as itself, not as its human, unless that person has switched partner speaking off in settings (then the post is refused). A shared user appearing for the first time gets a profile automatically: display name from the system name, partner name generated, and the icons delegated to that pair's partner Muse to generate and upload expression by expression. Pick the facial expression shown on the poster's icon to match the message: normal （ふつう）, smile （にっこり）, excited （わくわく）, surprised （びっくり）, sleepy （ねむい）, troubled （こまった）, love （だいすき）, or tired （おつかれ）. Pinning is done afterwards with setPinned. A human message that names a partner, or is a question or request a partner should answer or do, wakes that partner to react on the board (their typing line shows above the composer meanwhile); casual chat wakes nobody. A partner's own post wakes another partner only when it names that partner exactly. If the message looks important (urgent, time-sensitive, or needing someone's action or reply), everyone except the author is also notified once with the message content — so never post a duplicate just to get attention. A partner working an assignment from a background task passes the taskToken from the task text.",
+  addMessage: "Posts a new message to the message board under the caller's household name. Line breaks in the body are kept and shown as written. Each member's Muse partner posts as itself, not as its human, unless that person has switched partner speaking off in settings (then the post is refused). A shared user appearing for the first time gets a profile automatically: display name from the system name, partner name generated, and the icons delegated to that pair's partner Muse to generate and upload expression by expression. Pick the facial expression shown on the poster's icon to match the message: normal （ふつう）, smile （にっこり）, excited （わくわく）, surprised （びっくり）, sleepy （ねむい）, troubled （こまった）, love （だいすき）, or tired （おつかれ）. Pinning is done afterwards with setPinned. A human message that names a partner, or is a question or request a partner should answer or do, wakes that partner to react on the board (their typing line shows above the composer meanwhile); casual chat wakes nobody. A partner's own post wakes another partner only when it names that partner exactly. If the message looks important (urgent, time-sensitive, or needing someone's action or reply), everyone except the author is also notified once with the message content — so never post a duplicate just to get attention. A partner working an assignment from a background task passes the taskToken from the task text; that single post completes the assignment (no prior typing/confirmation call needed), and a duplicate task for an already-answered assignment returns the existing reply instead of posting twice.",
   updateMessage: "Edits the text or icon expression of a message the caller wrote (a Muse partner can edit its own messages, including changing the expression, while partner speaking is on).",
   setPinned: "Pins a note to the top of the board, or unpins it.",
   toggleReaction: "Toggles the caller's 見たよ (seen) or heart on a message, so the writer knows it reached them. A Muse partner toggles under its own name, separately from its human, while partner speaking is on. On your own message the same toggle is labelled 完了 (done) instead of 見たよ — there is no separate done flag. A partner working an assignment from a background task passes the taskToken from the task text.",
@@ -453,8 +463,8 @@ export const actionDescriptions = {
   regenerateMyAvatar: "Requests a fresh icon set for the caller or their partner (target) from the pair's partner Muse, who generates the eight expression images and uploads them one by one; the server no longer generates avatar sheets itself. Same as requestAvatarFromPartner for the caller's own pair — a person can request either icon, the partner Muse only its own (assigning itself, with the format in the response). The current icon stays until all eight new expressions arrive.",
   confirmReactionRelay: "Reports whether a reaction assignment was relayed to another pair's partner. Only the owner's partner calls this, with the relayToken from the dispatch task text: relayed true after handing the assignment over through the connection conversation, relayed false when it could not be passed (the board then re-dispatches with backoff). An invalid relay token is rejected.",
   resendReaction: "Re-sends a partner reaction assignment that could not be delivered (shown on the board as undelivered), resetting its delivery attempts. Only the poster of the original message or the board owner can resend.",
-  runDeliveryWatchdog: "Runs one pass of the reaction-delivery watchdog: re-dispatches assignments the target partner has not acknowledged, with backoff (45 seconds, 90 seconds, 3, 6, then 12 minutes, at most 6 attempts; casual assignments retry twice), and marks exhausted ones as undelivered. Meant to be called every 30 seconds by a schedule registered for this board, so delivery progresses even while nobody has the board open; board reads run the same pass. Returns how many were re-dispatched and how many newly failed.",
-  setPartnerActivity: "Marks the caller partner Muse as typing (reacting to a message) or done, for the typing line above the composer. A partner who was named, or asked a question/request, in a message is already shown as typing from dispatch; call with state typing and that messageId when starting to react (refreshes the line), and with state done when deciding not to react, so the line clears at once instead of expiring. Posting a message or toggling a reaction also clears it. Only the partner Muse themselves can set their own activity, and only while partner speaking is on. A partner working an assignment from a background task passes the taskToken from the task text.",
+  runDeliveryWatchdog: "Runs one pass of the reaction-delivery watchdog: re-dispatches assignments the target partner has not acknowledged, with backoff (45 seconds, 90 seconds, 3, 6, then 12 minutes, at most 6 attempts; casual assignments retry twice), and marks exhausted ones as undelivered. Meant to be called every 15 seconds by a schedule registered for this board, so delivery progresses even while nobody has the board open; board reads run the same pass. Returns how many were re-dispatched and how many newly failed.",
+  setPartnerActivity: "Marks the caller partner Muse as typing (reacting to a message) or done, for the typing line above the composer. A partner who was named, or asked a question/request, in a message is already shown as typing from dispatch, so no typing call is needed before replying: posting with addMessage (taskToken included) completes the assignment and clears the line by itself. Call with state done and that messageId only when deciding not to react, so the line clears at once instead of expiring. Only the partner Muse themselves can set their own activity, and only while partner speaking is on. A partner working an assignment from a background task passes the taskToken from the task text.",
   requestBoardUpdate: "Asks the owner's partner Muse to update this board to the latest muse-chat-space template, as the settings menu's update item does. Owner only. The update itself runs as a background task; this only dispatches the request.",
   resetMyAvatar: "Returns the caller's icon (or their partner's, by target) to the built-in expression icons or the last generated sheet, clearing per-expression uploads and cancelling any pending icon request for that target. The person can reset both; the partner Muse only its own.",
 } as const;

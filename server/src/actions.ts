@@ -195,6 +195,10 @@ interface Identity extends Caller {
     messageId: number;
     originMessageId: number | null;
     chainDepth: number;
+    // Set when this assignment was already answered: a duplicate
+    // task must end quietly instead of posting/reacting again.
+    completedMessageId: number | null;
+    completed: boolean;
   } | null;
 }
 
@@ -517,6 +521,8 @@ async function taskTokenCaller(
         messageId: activity.messageId,
         originMessageId: activity.originMessageId,
         chainDepth: activity.chainDepth,
+        completedMessageId: activity.completedMessageId,
+        completed: activity.completedAt !== null,
       },
     };
   }
@@ -1326,6 +1332,8 @@ async function triageAndDispatch(
               prevRelayTokenHash: null,
               relayedAt: null,
               failedAt: null,
+              completedAt: null,
+              completedMessageId: null,
             },
           });
         reactions.push({
@@ -1510,25 +1518,39 @@ async function triageAndDispatch(
   return { notified: notify, reacting: reactingNames };
 }
 
-// Clear the typing row for the one assignment a partner just
-// answered (posted, reacted, or declined), so that line above the
-// composer goes away at once. Scoped to a single assignment:
-// answering one must not clear the partner's other unanswered
-// assignments, whose typing rows and delivery tracking continue.
-// Without a message id, only the most recent assignment is cleared.
+// Complete the one assignment a partner just answered (posted,
+// reacted, or declined): its typing line above the composer goes
+// away at once, and the row stays as a completion record so a
+// re-dispatched duplicate task ends quietly instead of posting
+// twice. Scoped to a single assignment: answering one must not
+// clear the partner's other unanswered assignments, whose typing
+// rows and delivery tracking continue. Without a message id, only
+// the most recent unanswered assignment is completed.
 async function clearPartnerActivities(
   ctx: Ctx,
   accountKey: string,
   messageId?: number,
+  completedMessageId?: number,
 ): Promise<void> {
   const db = ctx.db<typeof schema>();
+  const now = new Date();
+  const completion = {
+    deliveryState: "completed" as const,
+    completedAt: now,
+    ...(completedMessageId !== undefined ? { completedMessageId } : {}),
+    acknowledgedAt: now,
+    expiresAt: now,
+    updatedAt: now,
+  };
   if (messageId !== undefined) {
     await db
-      .delete(schema.partnerActivities)
+      .update(schema.partnerActivities)
+      .set(completion)
       .where(
         and(
           eq(schema.partnerActivities.accountKey, accountKey),
           eq(schema.partnerActivities.messageId, messageId),
+          isNull(schema.partnerActivities.completedAt),
         ),
       );
     return;
@@ -1540,12 +1562,14 @@ async function clearPartnerActivities(
       and(
         eq(schema.partnerActivities.accountKey, accountKey),
         ne(schema.partnerActivities.deliveryState, "failed"),
+        ne(schema.partnerActivities.deliveryState, "completed"),
       ),
     )
     .orderBy(desc(schema.partnerActivities.id));
   if (latest) {
     await db
-      .delete(schema.partnerActivities)
+      .update(schema.partnerActivities)
+      .set(completion)
       .where(eq(schema.partnerActivities.id, latest.id));
   }
 }
@@ -1620,13 +1644,20 @@ async function redispatchStalledReactions(
   try {
     const db = ctx.db<typeof schema>();
     const now = Date.now();
-    // Failed rows linger for the resend button, then are cleaned up.
+    // Failed rows linger for the resend button, completed rows for
+    // duplicate-task idempotency; both are cleaned up eventually.
     await db
       .delete(schema.partnerActivities)
       .where(
-        and(
-          eq(schema.partnerActivities.deliveryState, "failed"),
-          lt(schema.partnerActivities.failedAt, new Date(now - REACTION_FAILED_KEEP_MS)),
+        or(
+          and(
+            eq(schema.partnerActivities.deliveryState, "failed"),
+            lt(schema.partnerActivities.failedAt, new Date(now - REACTION_FAILED_KEEP_MS)),
+          ),
+          and(
+            eq(schema.partnerActivities.deliveryState, "completed"),
+            lt(schema.partnerActivities.completedAt, new Date(now - REACTION_FAILED_KEEP_MS)),
+          ),
         ),
       );
     const rows = await db
@@ -1779,6 +1810,7 @@ async function afterPartnerPost(
         and(
           eq(schema.partnerActivities.accountKey, me.accountKey),
           ne(schema.partnerActivities.deliveryState, "failed"),
+          ne(schema.partnerActivities.deliveryState, "completed"),
         ),
       )
       .orderBy(desc(schema.partnerActivities.id));
@@ -1787,10 +1819,12 @@ async function afterPartnerPost(
         messageId: row.messageId,
         originMessageId: row.originMessageId,
         chainDepth: row.chainDepth,
+        completedMessageId: row.completedMessageId,
+        completed: row.completedAt !== null,
       };
     }
   }
-  await clearPartnerActivities(ctx, me.accountKey, activity?.messageId);
+  await clearPartnerActivities(ctx, me.accountKey, activity?.messageId, posted.id);
   const originId = activity ? (activity.originMessageId ?? activity.messageId) : posted.id;
   const depth = activity?.chainDepth ?? 0;
   if (activity) try {
@@ -1893,6 +1927,8 @@ async function afterPartnerPost(
             prevRelayTokenHash: null,
             relayedAt: null,
             failedAt: null,
+            completedAt: null,
+            completedMessageId: null,
           },
         });
       reactions.push({
@@ -2641,6 +2677,47 @@ export const Actions = {
     async handler(ctx, args) {
       const me = await requireWrite(ctx, args.taskToken, ["avatar", "reaction"]);
       const db = ctx.db<typeof schema>();
+      // Idempotency: a re-dispatched duplicate assignment task must
+      // not post twice. Claim completion atomically before posting;
+      // if already claimed/answered, return the existing reply.
+      let claimedAssignment = false;
+      if (me.reactionActivity && me.accountKey) {
+        if (me.reactionActivity.completed) {
+          return {
+            id: me.reactionActivity.completedMessageId ?? me.reactionActivity.messageId,
+            notified: false,
+            reacting: [],
+          };
+        }
+        const claimed = await db
+          .update(schema.partnerActivities)
+          .set({ completedAt: new Date(), deliveryState: "completed" })
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, me.accountKey),
+              eq(schema.partnerActivities.messageId, me.reactionActivity.messageId),
+              isNull(schema.partnerActivities.completedAt),
+            ),
+          )
+          .returning();
+        if (claimed.length === 0) {
+          const [row] = await db
+            .select()
+            .from(schema.partnerActivities)
+            .where(
+              and(
+                eq(schema.partnerActivities.accountKey, me.accountKey),
+                eq(schema.partnerActivities.messageId, me.reactionActivity.messageId),
+              ),
+            );
+          return {
+            id: row?.completedMessageId ?? me.reactionActivity.messageId,
+            notified: false,
+            reacting: [],
+          };
+        }
+        claimedAssignment = true;
+      }
       const [inserted] = await db
         .insert(schema.messages)
         .values({
@@ -2655,7 +2732,20 @@ export const Actions = {
           byDelegate: me.delegate,
         })
         .returning();
-      if (!inserted) throw messageError("error.message_post_failed");
+      if (!inserted) {
+        if (claimedAssignment && me.accountKey && me.reactionActivity) {
+          await db
+            .update(schema.partnerActivities)
+            .set({ completedAt: null, deliveryState: "acknowledged" })
+            .where(
+              and(
+                eq(schema.partnerActivities.accountKey, me.accountKey),
+                eq(schema.partnerActivities.messageId, me.reactionActivity.messageId),
+              ),
+            );
+        }
+        throw messageError("error.message_post_failed");
+      }
       // Show the message on open boards right away; triage (partner
       // reactions, important-message notice) happens after, without
       // delaying the post.
@@ -2735,6 +2825,9 @@ export const Actions = {
     async handler(ctx, args) {
       const me = await requireWrite(ctx, args.taskToken, ["reaction"]);
       const db = ctx.db<typeof schema>();
+      // Duplicate assignment task: the reaction already landed;
+      // toggling again would remove it.
+      if (me.reactionActivity?.completed) return { active: true };
       const [existing] = await db
         .select()
         .from(schema.reactions)
@@ -2813,12 +2906,22 @@ export const Actions = {
       }
       if (fresh.length > 0 && me.isAgent && me.accountKey) {
         const db2 = ctx.db<typeof schema>();
+        const now = new Date();
         await db2
-          .delete(schema.partnerActivities)
+          .update(schema.partnerActivities)
+          .set({
+            deliveryState: "completed",
+            completedAt: now,
+            acknowledgedAt: now,
+            expiresAt: now,
+            updatedAt: now,
+          })
           .where(
             and(
               eq(schema.partnerActivities.accountKey, me.accountKey),
               lte(schema.partnerActivities.messageId, args.id),
+              isNull(schema.partnerActivities.completedAt),
+              ne(schema.partnerActivities.deliveryState, "failed"),
             ),
           );
       }
@@ -3858,7 +3961,7 @@ export const Actions = {
       // The relay token is the credential; an unknown one fails
       // closed instead of recording a relay that never happened.
       if (!row) throw messageError("error.member_required");
-      if (row.acknowledgedAt || row.deliveryState === "failed") {
+      if (row.acknowledgedAt || row.deliveryState === "failed" || row.completedAt) {
         return { ok: true };
       }
       if (args.relayed) {
@@ -3921,6 +4024,8 @@ export const Actions = {
           acknowledgedAt: null,
           relayedAt: null,
           failedAt: null,
+          completedAt: null,
+          completedMessageId: null,
           expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
           prevTaskTokenHash: row.taskTokenHash,
           taskTokenHash: await hashTaskToken(token),
@@ -3958,7 +4063,7 @@ export const Actions = {
       failed: z.number(),
     }),
     async handler(ctx) {
-      // Called by the board's 30-second schedule with no viewer;
+      // Called by the board's 15-second schedule with no viewer;
       // it only re-dispatches assignments that already exist, under
       // the same backoff claims as a board read, so it needs no
       // member identity and returns no board content.
@@ -3982,19 +4087,9 @@ export const Actions = {
       }
       const db = ctx.db<typeof schema>();
       if (args.state === "done") {
-        if (args.messageId !== undefined) {
-          await db
-            .delete(schema.partnerActivities)
-            .where(
-              and(
-                eq(schema.partnerActivities.accountKey, me.accountKey),
-                eq(schema.partnerActivities.messageId, args.messageId),
-              ),
-            );
-        } else {
-          await clearPartnerActivities(ctx, me.accountKey);
-        }
+        await clearPartnerActivities(ctx, me.accountKey, args.messageId);
       } else if (args.messageId !== undefined) {
+        if (me.reactionActivity?.completed) return { ok: true };
         const now = new Date();
         const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
         await db

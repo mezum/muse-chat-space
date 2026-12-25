@@ -403,7 +403,7 @@ export const partnerActivities = sqliteTable(
     // via setPartnerActivity), failed (retries exhausted; surfaced
     // on the board with a resend button instead of vanishing).
     deliveryState: text("delivery_state", {
-      enum: ["dispatched", "relayed", "acknowledged", "failed"],
+      enum: ["dispatched", "relayed", "acknowledged", "failed", "completed"],
     })
       .notNull()
       .default("dispatched"),
@@ -420,6 +420,13 @@ export const partnerActivities = sqliteTable(
     prevRelayTokenHash: text("prev_relay_token_hash"),
     relayedAt: integer("relayed_at", { mode: "timestamp_ms" }),
     failedAt: integer("failed_at", { mode: "timestamp_ms" }),
+    // Completion stamp for idempotency: an answered assignment keeps
+    // its row (instead of being deleted) so a re-dispatched duplicate
+    // task presenting the same token ends quietly instead of posting
+    // twice or toggling a reaction back off. completedMessageId is
+    // the reply post, when the answer was a post.
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    completedMessageId: integer("completed_message_id"),
   },
   (table) => [
     uniqueIndex("partner_activities_unique").on(table.accountKey, table.messageId),
