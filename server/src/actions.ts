@@ -1090,7 +1090,6 @@ async function dispatchAvatarRequests(
     isOwnerPair: profile.accountKey === "owner",
     ownerPartnerName,
     displayName: profile.displayName,
-    systemName: profile.systemName,
     partnerName: profile.partnerName,
     requestedByLabel,
     requests: requests.map((request) => ({
@@ -1388,7 +1387,6 @@ async function triageAndDispatch(
       pairs: {
         isOwner: boolean;
         displayName: string;
-        systemName: string | null;
         partnerName: string;
         toPerson: boolean;
         toPartner: boolean;
@@ -1449,7 +1447,6 @@ async function triageAndDispatch(
           reactions.push({
             isOwner: profile.accountKey === "owner",
             displayName: profile.displayName,
-            systemName: profile.systemName,
             partnerName: profile.partnerName,
             taskToken: token ?? undefined,
             casual,
@@ -1640,7 +1637,6 @@ async function triageAndDispatch(
           pairs: pairs.map((pair) => ({
             isOwner: pair.profile.accountKey === "owner",
             displayName: pair.profile.displayName,
-            systemName: pair.profile.systemName,
             partnerName: pair.profile.partnerName,
             toPerson: pair.toPerson,
             toPartner: pair.toPartner,
@@ -1774,7 +1770,6 @@ function singleReactionTask(
       {
         isOwner: profile.accountKey === "owner",
         displayName: profile.displayName,
-        systemName: profile.systemName,
         partnerName: profile.partnerName,
         taskToken: taskToken ?? undefined,
         casual,
@@ -1977,7 +1972,6 @@ async function redispatchStalledReactions(
       reactions: claimedBatch.map(({ row, profile, message, token }) => ({
         isOwner: profile.accountKey === "owner",
         displayName: profile.displayName,
-        systemName: profile.systemName,
         partnerName: profile.partnerName,
         taskToken: token ?? undefined,
         casual: row.casual,
@@ -2173,7 +2167,6 @@ async function afterPartnerPost(
         reactions.push({
           isOwner: profile.accountKey === "owner",
           displayName: profile.displayName,
-          systemName: profile.systemName,
           partnerName: profile.partnerName,
           taskToken: token ?? undefined,
           casual,

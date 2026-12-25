@@ -107,7 +107,6 @@ export function avatarRequestTask(args: {
   isOwnerPair: boolean;
   ownerPartnerName: string;
   displayName: string;
-  systemName: string | null;
   partnerName: string;
   requestedByLabel: string;
   requests: AvatarRequestPromptItem[];
@@ -151,9 +150,7 @@ export function avatarRequestTask(args: {
         assignment,
       ].join("\n")
     : [
-        `${args.ownerPartnerName}へ: 次のアイコン作成依頼を、${args.displayName}${
-          args.systemName ? `（システム名: ${args.systemName}）` : ""
-        }の相方${args.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が生成・アップロードはしないでください。伝え終わったら、その旨を短く報告してください。`,
+        `${args.ownerPartnerName}へ: 次のアイコン作成依頼を、${args.displayName}の相方${args.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が生成・アップロードはしないでください。伝え終わったら、その旨を短く報告してください。`,
         "",
         "--- ここから依頼文 ---",
         assignment,
@@ -202,7 +199,6 @@ export function messageTriagePrompt(args: {
 export interface ImportantMessageDeliveryPair {
   isOwner: boolean;
   displayName: string;
-  systemName: string | null;
   partnerName: string;
   toPerson: boolean;
   toPartner: boolean;
@@ -230,8 +226,7 @@ export function importantMessageNotificationTask(args: {
       ...(pair.toPartner ? [`${pair.partnerName}本人`] : []),
       ...(pair.toPerson ? [`${pair.displayName}（本人へ伝えてほしい）`] : []),
     ].join("と");
-    const systemNote = pair.systemName ? `（システム名: ${pair.systemName}）` : "";
-    return `- ${pair.displayName}${systemNote}の相方${pair.partnerName}へ1通だけ送る。宛先は${targets}。発言者本人へは戻さない。`;
+    return `- ${pair.displayName}の相方${pair.partnerName}へ1通だけ送る。宛先は${targets}。発言者本人へは戻さない。`;
   });
   return [
     `伝言ボードに重要なメッセージが投稿されました。発言者以外の皆へ、内容と一緒に1回だけ通知してください。このタスク自体が${args.ownerPartnerName}への通知です。`,
@@ -251,7 +246,6 @@ export function importantMessageNotificationTask(args: {
 export interface PartnerReactionPair {
   isOwner: boolean;
   displayName: string;
-  systemName: string | null;
   partnerName: string;
   // Only the owner's partner gets a task token: their dispatch task
   // runs with no verified viewer. Other partners are relayed a
@@ -385,7 +379,6 @@ export function messageDispatchTask(args: {
   for (const pairs of relayByPartner.values()) {
     const pair = pairs[0];
     if (!pair) continue;
-    const systemNote = pair.systemName ? `（システム名: ${pair.systemName}）` : "";
     const confirmCalls = pairs
       .map(
         (r) =>
@@ -395,7 +388,7 @@ export function messageDispatchTask(args: {
     sections.push(
       "",
       `【${pair.partnerName}への中継${pairs.length > 1 ? `（依頼${pairs.length}件をまとめて）` : ""}】`,
-      `${pair.displayName}${systemNote}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文に秘密情報はありません。伝言ボードへは投稿しないでください（投稿しても相方への依頼にはなりません）。あなた自身が代わりに反応はしないでください。伝え終わったら、この伝言ボードの confirmReactionRelay を依頼ごとに呼んで中継できたことを記録してください: ${confirmCalls}。渡せなかった場合は各依頼について "relayed": false で呼んでください（自動で再送されます）。そのうえで、結果を短く報告してください。`,
+      `${pair.displayName}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文に秘密情報はありません。伝言ボードへは投稿しないでください（投稿しても相方への依頼にはなりません）。あなた自身が代わりに反応はしないでください。伝え終わったら、この伝言ボードの confirmReactionRelay を依頼ごとに呼んで中継できたことを記録してください: ${confirmCalls}。渡せなかった場合は各依頼について "relayed": false で呼んでください（自動で再送されます）。そのうえで、結果を短く報告してください。`,
       "",
       "--- ここから依頼文 ---",
       ...pairs.flatMap((r, i) => [
