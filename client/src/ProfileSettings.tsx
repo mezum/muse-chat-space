@@ -46,6 +46,7 @@ import {
   type Expression,
   type MemberProfile,
 } from "./Avatar";
+import { dict } from "./dict";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -78,7 +79,7 @@ async function prepareAvatarFile(file: File): Promise<PreparedAvatar> {
   } catch {
     bitmap = null;
   }
-  if (!bitmap) throw new Error("その画像は読み取れませんでした。別の画像で試してください。");
+  if (!bitmap) throw new Error(dict.common.imageUnreadable);
   const side = Math.min(bitmap.width, bitmap.height);
   const out = Math.min(512, side);
   const canvas = document.createElement("canvas");
@@ -87,7 +88,7 @@ async function prepareAvatarFile(file: File): Promise<PreparedAvatar> {
   const context = canvas.getContext("2d");
   if (!context) {
     bitmap.close();
-    throw new Error("画像を準備できませんでした。もう一度試してください。");
+    throw new Error(dict.common.imagePrepareFailed);
   }
   context.drawImage(
     bitmap,
@@ -108,7 +109,7 @@ async function prepareAvatarFile(file: File): Promise<PreparedAvatar> {
     encoded && encoded.type === "image/webp"
       ? encoded
       : await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("画像を準備できませんでした。もう一度試してください。");
+  if (!blob) throw new Error(dict.common.imagePrepareFailed);
   return {
     dataBase64: await bytesToBase64(new Uint8Array(await blob.arrayBuffer())),
     mimeType: blob.type === "image/webp" ? "image/webp" : "image/png",
@@ -138,13 +139,13 @@ function iconStatus(
 ): string {
   if (request?.status === "pending") {
     const staged = request.uploadedExpressions.length;
-    if (staged === 0) return "依頼中";
-    if (staged >= EXPRESSIONS.length) return "差替中";
-    return `生成中: ${staged}/${EXPRESSIONS.length}`;
+    if (staged === 0) return dict.iconStatus.requested;
+    if (staged >= EXPRESSIONS.length) return dict.iconStatus.replacing;
+    return dict.iconStatus.generating(staged, EXPRESSIONS.length);
   }
   const replaced =
     canReset || EXPRESSIONS.some((e) => avatar.expressionUrls[e.key] !== null);
-  return replaced ? "差替済" : "初期状態";
+  return replaced ? dict.iconStatus.replaced : dict.iconStatus.initial;
 }
 
 function PersonCard({
@@ -225,7 +226,7 @@ function PersonCard({
           <button
             type="button"
             disabled={busy}
-            aria-label={`${name}のアイコン設定を開く`}
+            aria-label={dict.profile.openIconSettings(name)}
             onClick={() => {
               setSelectedExpression("normal");
               setPopupOpen(true);
@@ -250,7 +251,7 @@ function PersonCard({
           {editable ? (
             <>
               <label htmlFor={inputId} className="sr-only">
-                {title}の名前
+                {dict.profile.nameOf(title)}
               </label>
               <input
                 {...FIELDS.updateMyProfile.displayName}
@@ -268,7 +269,7 @@ function PersonCard({
 
       {editable && popupOpen && (
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--overlay-strong)] sm:items-center"
           role="presentation"
           onPointerDown={(event) => {
             if (event.target === event.currentTarget) setPopupOpen(false);
@@ -277,7 +278,7 @@ function PersonCard({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={`${name}のアイコン設定`}
+            aria-label={dict.profile.iconSettings(name)}
             className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
           >
             <div className="flex items-start justify-between gap-2">
@@ -285,17 +286,17 @@ function PersonCard({
                 <Avatar label={name} size={44} avatar={avatar} />
                 <div className="min-w-0">
                   <h3 className="truncate font-display text-base font-black text-[var(--text)]">
-                    {name}のアイコン
+                    {dict.profile.iconOf(name)}
                   </h3>
                   <p className="mt-0.5 text-xs text-[var(--dim)]">
-                    表情をタップして1つずつアップロードできます。画像は中央で正方形に切り取られます。
+                    {dict.profile.uploadHint}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 autoFocus
-                aria-label="アイコン設定を閉じる"
+                aria-label={dict.profile.closeIconSettings}
                 onClick={() => setPopupOpen(false)}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)]"
               >
@@ -307,7 +308,7 @@ function PersonCard({
               ref={expressionFileRef}
               type="file"
               accept="image/*"
-              aria-label={`${name}の表情画像を選ぶ`}
+              aria-label={dict.profile.chooseExpressionImage(name)}
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -319,7 +320,7 @@ function PersonCard({
               ref={fileRef}
               type="file"
               accept="image/*"
-              aria-label={`${name}の全表情共通のアイコン画像を選ぶ`}
+              aria-label={dict.profile.chooseCommonImage(name)}
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -337,7 +338,7 @@ function PersonCard({
                     <button
                       type="button"
                       disabled={busy}
-                      aria-label={`${name}の「${e.label}」の画像をアップロード`}
+                      aria-label={dict.profile.uploadExpression(name, e.label)}
                       onClick={() => {
                         setSelectedExpression(e.key);
                         pendingExpression.current = e.key;
@@ -357,7 +358,7 @@ function PersonCard({
                       <button
                         type="button"
                         disabled={busy}
-                        aria-label={`${name}の「${e.label}」の個別画像を消して元に戻す`}
+                        aria-label={dict.profile.removeExpression(name, e.label)}
                         onClick={() => onDeleteExpression(e.key)}
                         className="absolute -right-0.5 -top-0.5 flex h-6 min-h-0 w-6 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--dim)] shadow ring-1 ring-[var(--border)] disabled:opacity-50"
                       >
@@ -377,7 +378,7 @@ function PersonCard({
                 className="flex items-center gap-1 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
               >
                 <ImagePlus size={13} aria-hidden />
-                全表情に同じ画像
+                {dict.profile.sameImageForAll}
               </button>
               {canReset && (
                 <button
@@ -387,7 +388,7 @@ function PersonCard({
                   className="flex items-center gap-1 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
                 >
                   <RotateCcw size={13} aria-hidden />
-                  元のアイコンに戻す
+                  {dict.profile.resetIcon}
                 </button>
               )}
             </div>
@@ -405,7 +406,7 @@ function PersonCard({
                   onClick={() => onCancelRequest(request.id)}
                   className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-bold text-[var(--dim)] ring-1 ring-[var(--border)] disabled:opacity-50"
                 >
-                  依頼を取り消す
+                  {dict.profile.cancelRequest}
                 </button>
               )}
             </div>
@@ -413,17 +414,17 @@ function PersonCard({
             {showRequest && (
               <div className="mt-3 rounded-2xl bg-[var(--surface-alt)] p-3">
                 <p className="text-xs font-black text-[var(--text)]">
-                  {requesterPartnerName}に生成からアップロードまで依頼
+                  {dict.profile.requestDelegate(requesterPartnerName)}
                 </p>
                 <label htmlFor={`${inputId}-note`} className="sr-only">
-                  {requesterPartnerName}への修正指示（任意）
+                  {dict.profile.correctionNoteLabel(requesterPartnerName)}
                 </label>
                 <input
                   {...FIELDS.requestAvatarFromPartner.note}
                   id={`${inputId}-note`}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
-                  placeholder="修正指示（任意）例：耳の内側だけ赤く"
+                  placeholder={dict.profile.correctionNotePlaceholder}
                   className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
                 />
                 <button
@@ -434,23 +435,23 @@ function PersonCard({
                 >
                   <Send size={14} aria-hidden />
                   {requesting
-                    ? "依頼中…"
+                    ? dict.common.requesting
                     : hasIcon
-                      ? `${requesterPartnerName}に作り直しを依頼`
-                      : `${requesterPartnerName}に初期アイコンを依頼`}
+                      ? dict.profile.requestRemake(requesterPartnerName)
+                      : dict.profile.requestInitial(requesterPartnerName)}
                 </button>
               </div>
             )}
 
             <p role="status" className="mt-3 min-h-5 px-1 text-sm font-bold text-[var(--text)]">
-              {busy ? "処理中…" : statusMessage}
+              {busy ? dict.common.processing : statusMessage}
             </p>
             <button
               type="button"
               onClick={() => setPopupOpen(false)}
               className="mt-1 w-full rounded-full bg-[var(--surface-alt)] px-5 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)]"
             >
-              閉じる
+              {dict.common.close}
             </button>
           </div>
         </div>
@@ -504,7 +505,7 @@ function StagedUploadPopup({
   }, [onClose]);
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--overlay-strong)] sm:items-center"
       role="presentation"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -513,7 +514,7 @@ function StagedUploadPopup({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`${name}の依頼分アイコンを代わりにアップロード`}
+        aria-label={dict.profile.proxyUploadLabel(name)}
         className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
       >
         <div className="flex items-start justify-between gap-2">
@@ -521,10 +522,10 @@ function StagedUploadPopup({
             <Avatar label={name} size={44} avatar={avatar} />
             <div className="min-w-0">
               <h3 className="truncate font-display text-base font-black text-[var(--text)]">
-                {name}の依頼分を代わりに入れる
+                {dict.profile.proxyUploadTitle(name)}
               </h3>
               <p className="mt-0.5 text-xs text-[var(--dim)]">
-                表情をタップして1つずつアップロードできます。8枚そろうと一斉に切り替わります。
+                {dict.profile.proxyUploadHint}
               </p>
               <p role="status" className="mt-0.5 text-xs font-bold text-[var(--text)]">
                 {status}
@@ -534,7 +535,7 @@ function StagedUploadPopup({
           <button
             type="button"
             autoFocus
-            aria-label="依頼分アップロードを閉じる"
+            aria-label={dict.profile.closeProxyUpload}
             onClick={onClose}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)]"
           >
@@ -546,7 +547,7 @@ function StagedUploadPopup({
           ref={expressionFileRef}
           type="file"
           accept="image/*"
-          aria-label={`${name}の依頼分の表情画像を選ぶ`}
+          aria-label={dict.profile.chooseProxyImage(name)}
           className="sr-only"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -561,7 +562,7 @@ function StagedUploadPopup({
               key={e.key}
               type="button"
               disabled={busy || !canUpload}
-              aria-label={`${name}の依頼分の「${e.label}」の画像をアップロード`}
+              aria-label={dict.profile.uploadProxyExpression(name, e.label)}
               onClick={() => {
                 pendingExpression.current = e.key;
                 expressionFileRef.current?.click();
@@ -576,14 +577,14 @@ function StagedUploadPopup({
         </div>
 
         <p role="status" className="mt-3 min-h-5 px-1 text-sm font-bold text-[var(--text)]">
-          {busy ? "処理中…" : statusMessage}
+          {busy ? dict.common.processing : statusMessage}
         </p>
         <button
           type="button"
           onClick={onClose}
           className="mt-1 w-full rounded-full bg-[var(--surface-alt)] px-5 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)]"
         >
-          閉じる
+          {dict.common.close}
         </button>
       </div>
     </div>
@@ -641,7 +642,7 @@ export function ProfileSettings({
     setLocalMessage(
       /[぀-ヿ一-鿿]/.test(message)
         ? message
-        : "うまくいきませんでした。もう一度試してください。",
+        : dict.common.genericError,
     );
     onError(error);
   };
@@ -685,7 +686,7 @@ export function ProfileSettings({
             },
       ),
     onSuccess: () => {
-      onNotice("プロフィールを保存しました。");
+      onNotice(dict.profile.profileSaved);
       onClose();
     },
     onError: showError,
@@ -697,7 +698,7 @@ export function ProfileSettings({
       const prepared = await prepareAvatarFile(args.file);
       return api.uploadMyAvatar({ target: args.target, ...prepared });
     },
-    onSuccess: () => setLocalMessage("アイコンを変更しました。"),
+    onSuccess: () => setLocalMessage(dict.profile.iconChanged),
     onError: showError,
     onSettled: invalidate,
   });
@@ -715,7 +716,7 @@ export function ProfileSettings({
         ...prepared,
       });
     },
-    onSuccess: () => setLocalMessage("その表情のアイコンを変更しました。"),
+    onSuccess: () => setLocalMessage(dict.profile.expressionIconChanged),
     onError: showError,
     onSettled: invalidate,
   });
@@ -723,7 +724,7 @@ export function ProfileSettings({
   const uploadStagedExpression = useMutation({
     mutationFn: async (args: { expression: Expression; file: File }) => {
       if (!staged || stagedRequest?.status !== "pending") {
-        throw new Error("依頼が見つかりません。");
+        throw new Error(dict.profile.requestNotFound);
       }
       const prepared = await prepareAvatarFile(args.file);
       return api.uploadMyExpressionAvatar({
@@ -739,7 +740,7 @@ export function ProfileSettings({
     onSuccess: () => {
       // No progress snapshot to update: invalidating the board brings
       // the new status into the popup from the member data.
-      setLocalMessage("依頼分を受け付けました。");
+      setLocalMessage(dict.profile.proxyAccepted);
     },
     onError: showError,
     onSettled: invalidate,
@@ -748,7 +749,7 @@ export function ProfileSettings({
   const deleteExpression = useMutation({
     mutationFn: (args: { target: "human" | "partner"; expression: Expression }) =>
       api.deleteMyExpressionAvatar(args),
-    onSuccess: () => setLocalMessage("その表情を元のアイコンに戻しました。"),
+    onSuccess: () => setLocalMessage(dict.profile.expressionReset),
     onError: showError,
     onSettled: invalidate,
   });
@@ -769,8 +770,8 @@ export function ProfileSettings({
     onSuccess: (result, args) =>
       setLocalMessage(
         result.dispatched
-          ? `${args.partnerName}にアイコン作成を依頼しました。生成からアップロードまでお任せです。`
-          : `依頼を保存しました。${args.partnerName}に直接伝えてもらえると確実です。`,
+          ? dict.profile.requestSent(args.partnerName)
+          : dict.profile.requestSaved(args.partnerName),
       ),
     onError: showError,
     onSettled: () => {
@@ -781,14 +782,14 @@ export function ProfileSettings({
 
   const cancelRequest = useMutation({
     mutationFn: (requestId: number) => api.cancelAvatarRequest({ requestId }),
-    onSuccess: () => setLocalMessage("アイコンの依頼を取り消しました。"),
+    onSuccess: () => setLocalMessage(dict.profile.requestCancelled),
     onError: showError,
     onSettled: invalidate,
   });
 
   const reset = useMutation({
     mutationFn: (target: "human" | "partner") => api.resetMyAvatar({ target }),
-    onSuccess: () => setLocalMessage("元のアイコンに戻しました。"),
+    onSuccess: () => setLocalMessage(dict.profile.iconReset),
     onError: showError,
     onSettled: invalidate,
   });
@@ -807,7 +808,7 @@ export function ProfileSettings({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--overlay-soft)] sm:items-center"
       role="presentation"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -816,16 +817,18 @@ export function ProfileSettings({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={view === "profile" ? "プロフィール編集" : "メンバーリスト"}
+        aria-label={view === "profile" ? dict.board.profileEdit : dict.board.memberList}
         className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-lg font-black text-[var(--text)]">
-            {view === "profile" ? "プロフィール編集" : "メンバーリスト"}
+            {view === "profile" ? dict.board.profileEdit : dict.board.memberList}
           </h2>
           <button
             type="button"
-            aria-label={view === "profile" ? "プロフィール編集を閉じる" : "メンバーリストを閉じる"}
+            aria-label={
+            view === "profile" ? dict.profile.profileEditClose : dict.profile.memberListClose
+          }
             onClick={onClose}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)]"
           >
@@ -837,13 +840,13 @@ export function ProfileSettings({
           <>
         {profile.setupState === "failed" && (
           <p role="status" className="mt-2 text-sm font-bold text-[var(--dim)]">
-            アイコンがまだありません。{profile.partnerName}への依頼か、表情ごとのアップロードで設定できます。
+            {dict.profile.noIconYet(profile.partnerName)}
           </p>
         )}
 
         <div className="mt-3 flex flex-col gap-2.5">
           <PersonCard
-            title={isAgent ? "本人" : "自分"}
+            title={isAgent ? dict.profile.personTitle : dict.profile.selfTitle}
             name={profile.displayName}
             avatar={profile.avatar}
             nameDraft={displayDraft}
@@ -874,7 +877,7 @@ export function ProfileSettings({
             onReset={() => reset.mutate("human")}
           />
           <PersonCard
-            title={isAgent ? "自分（相方）" : "相方"}
+            title={isAgent ? dict.profile.partnerSelfTitle : dict.profile.partnerTitle}
             name={profile.partnerName}
             avatar={profile.partnerAvatar}
             nameDraft={partnerDraft}
@@ -906,8 +909,7 @@ export function ProfileSettings({
           />
           {isAgent && (
             <p className="px-1 text-xs text-[var(--dim)]">
-              自分のアイコンは、アイコンをタップして開く画面から、生成した画像を表情ごとにアップロードして設定できます。依頼が来ているときは、listMyAvatarRequests
-              の requestId 付きで8枚そろえると一斉に反映されます。
+              {dict.profile.ownIconHint}
             </p>
           )}
         </div>
@@ -915,17 +917,17 @@ export function ProfileSettings({
         <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-[var(--surface-alt)] p-3">
           <div className="min-w-0">
             <p className="text-sm font-black text-[var(--text)]">
-              {profile.partnerName}が伝言ボードで喋っていい
+              {dict.profile.partnerCanSpeak(profile.partnerName)}
             </p>
             <p className="mt-0.5 text-xs text-[var(--dim)]">
-              オフにすると、相方は投稿・リアクション・ステッカー送信ができなくなります。
+              {dict.profile.partnerSpeechOffHint}
             </p>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={partnerCanSpeak}
-            aria-label={`${profile.partnerName}が伝言ボードで喋っていい`}
+            aria-label={dict.profile.partnerCanSpeak(profile.partnerName)}
             disabled={isAgent || busy}
             onClick={() => setPartnerCanSpeak((v) => !v)}
             className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-50 ${
@@ -934,7 +936,7 @@ export function ProfileSettings({
           >
             <span
               aria-hidden
-              className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${
+              className={`absolute top-1 h-6 w-6 rounded-full bg-[var(--switch-knob)] shadow transition-all ${
                 partnerCanSpeak ? "left-7" : "left-1"
               }`}
             />
@@ -942,7 +944,7 @@ export function ProfileSettings({
         </div>
         {isAgent && (
           <p className="mt-1.5 px-1 text-xs text-[var(--dim)]">
-            本人の名前とアイコン、相方が喋っていいかどうかは、{profile.displayName}が設定します。
+            {dict.profile.managedBy(profile.displayName)}
           </p>
         )}
 
@@ -958,7 +960,7 @@ export function ProfileSettings({
           onClick={() => save.mutate()}
           className="mt-3 w-full rounded-full bg-[var(--accent)] px-5 py-2.5 font-black text-[var(--on-accent)] shadow disabled:opacity-50"
         >
-          {save.isPending ? "保存中…" : "保存する"}
+          {save.isPending ? dict.common.saving : dict.common.saveAction}
         </button>
           </>
         )}
@@ -981,27 +983,28 @@ export function ProfileSettings({
                 <span className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--text)]">
                   {member.displayName}
                   {member.accountKey === profile.accountKey && (
-                    <span className="ml-1 text-xs font-normal text-[var(--dim)]">（自分たち）</span>
+                    <span className="ml-1 text-xs font-normal text-[var(--dim)]">{dict.profile.ownPair}</span>
                   )}
                 </span>
                 <Avatar label={member.partnerName} size={36} avatar={member.partnerAvatar} />
                 <span className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--text)]">
                   {member.partnerName}
                   {!member.partnerCanSpeak && (
-                    <span className="ml-1 text-xs font-normal text-[var(--dim)]">（発言オフ）</span>
+                    <span className="ml-1 text-xs font-normal text-[var(--dim)]">{dict.profile.speechOff}</span>
                   )}
                 </span>
               </div>
               {/* One status per speaker, nothing beside it. */}
               <p role="status" className="mt-1.5 text-xs font-bold text-[var(--dim)]">
-                {member.displayName}：
-                {iconStatus(member.humanAvatarRequest, member.avatar, member.avatarCanReset)}
-                {"　"}
-                {member.partnerName}：
-                {iconStatus(
-                  member.partnerAvatarRequest,
-                  member.partnerAvatar,
-                  member.partnerAvatarCanReset,
+                {dict.profile.memberStatus(
+                  member.displayName,
+                  iconStatus(member.humanAvatarRequest, member.avatar, member.avatarCanReset),
+                  member.partnerName,
+                  iconStatus(
+                    member.partnerAvatarRequest,
+                    member.partnerAvatar,
+                    member.partnerAvatarCanReset,
+                  ),
                 )}
               </p>
               {profile.isOwner &&
@@ -1018,7 +1021,7 @@ export function ProfileSettings({
                       key={entry.target}
                       type="button"
                       disabled={busy}
-                      aria-label={`${entry.name}の依頼分アイコンを代わりにアップロード`}
+                      aria-label={dict.profile.proxyUploadLabel(entry.name)}
                       onClick={() => {
                         setLocalMessage("");
                         setStaged({
@@ -1029,7 +1032,7 @@ export function ProfileSettings({
                       className="mt-1.5 mr-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
                     >
                       <ImagePlus size={13} aria-hidden />
-                      {entry.name}の依頼分を代わりに入れる
+                      {dict.profile.proxyUploadTitle(entry.name)}
                     </button>
                   ))}
               {!isAgent &&
@@ -1039,7 +1042,7 @@ export function ProfileSettings({
                   <button
                     type="button"
                     disabled={busy}
-                    aria-label={`${member.partnerName}に自分のアイコンの作り直しを依頼`}
+                    aria-label={dict.profile.requestPartnerRemake(member.partnerName)}
                     onClick={() =>
                       requestAvatar.mutate({
                         target: "partner",
@@ -1051,8 +1054,8 @@ export function ProfileSettings({
                   >
                     <Send size={13} aria-hidden />
                     {requesting === member.accountKey
-                      ? "依頼中…"
-                      : `${member.partnerName}にアイコンの作り直しを依頼`}
+                      ? dict.common.requesting
+                      : dict.profile.requestPartnerIconRemake(member.partnerName)}
                   </button>
                 )}
             </li>

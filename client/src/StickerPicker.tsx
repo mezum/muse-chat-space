@@ -43,6 +43,8 @@ import {
   type AvatarInfo,
   type Expression,
 } from "./Avatar";
+import { appearance } from "./appearance";
+import { dict } from "./dict";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -79,7 +81,7 @@ async function makeTagThumb(bitmap: ImageBitmap): Promise<string | undefined> {
     const context = canvas.getContext("2d");
     if (!context) return undefined;
     // JPEG has no transparency; a pale ground keeps light stickers visible.
-    context.fillStyle = "#fffaf3";
+    context.fillStyle = appearance.sticker.thumbnailBackground;
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -109,7 +111,7 @@ export async function prepareStickerFile(file: File): Promise<PreparedSticker> {
     bitmap = null;
   }
   if (!bitmap) {
-    throw new Error("その画像は読み取れませんでした。別の画像で試してください。");
+    throw new Error(dict.common.imageUnreadable);
   }
   const { width, height } = bitmap;
   const tagImageBase64 = await makeTagThumb(bitmap);
@@ -125,7 +127,7 @@ export async function prepareStickerFile(file: File): Promise<PreparedSticker> {
   const context = canvas.getContext("2d");
   if (!context) {
     bitmap.close();
-    throw new Error("画像を準備できませんでした。もう一度試してください。");
+    throw new Error(dict.common.imagePrepareFailed);
   }
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
@@ -136,7 +138,7 @@ export async function prepareStickerFile(file: File): Promise<PreparedSticker> {
     encoded && encoded.type === "image/webp"
       ? encoded
       : await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("画像を準備できませんでした。もう一度試してください。");
+  if (!blob) throw new Error(dict.common.imagePrepareFailed);
   return {
     dataBase64: await blobToBase64(blob),
     mimeType: blob.type === "image/webp" ? "image/webp" : "image/png",
@@ -149,11 +151,11 @@ export async function prepareStickerFile(file: File): Promise<PreparedSticker> {
 // Thumbnail of an already-stored sticker, for re-running auto-tagging.
 async function tagThumbFromUrl(url: string): Promise<string> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error("ステッカー画像を読み取れませんでした。");
+  if (!response.ok) throw new Error(dict.sticker.imageUnreadable);
   const bitmap = await createImageBitmap(await response.blob());
   try {
     const thumb = await makeTagThumb(bitmap);
-    if (!thumb) throw new Error("ステッカー画像を読み取れませんでした。");
+    if (!thumb) throw new Error(dict.sticker.imageUnreadable);
     return thumb;
   } finally {
     bitmap.close();
@@ -344,8 +346,8 @@ export function StickerPicker({
         label: c.name,
         count: count(`cat-${c.id}`),
       })),
-      { key: "other", label: "その他", count: count("other") },
-      { key: "all", label: "全部", count: allStickers.length },
+      { key: "other", label: dict.sticker.other, count: count("other") },
+      { key: "all", label: dict.sticker.all, count: allStickers.length },
     ];
     // allStickers/categories are fresh arrays each render only when data changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -645,7 +647,7 @@ export function StickerPicker({
     mutationFn: (args: { id: number; name: string }) => api.renameStickerCategory(args),
     onSuccess: (_result, args) => {
       setTagMenu(null);
-      onNotice(`カテゴリ名を「${args.name}」に変えました。`);
+      onNotice(dict.sticker.categoryRenamed(args.name));
     },
     onError,
     onSettled: invalidateStickers,
@@ -654,7 +656,7 @@ export function StickerPicker({
     mutationFn: (id: number) => api.deleteStickerCategory({ id }),
     onSuccess: (_result, id) => {
       setTagMenu(null);
-      onNotice("カテゴリを消しました。付いていたタグだけ外れています。");
+      onNotice(dict.sticker.categoryDeleted);
       if (activeTab === `cat-${id}`) pickTab("all");
     },
     onError,
@@ -863,12 +865,12 @@ export function StickerPicker({
   const activeTabLabel = tabs.find((t) => t.key === activeTab)?.label ?? "";
   const emptyMessage =
     allStickers.length === 0
-      ? "まだステッカーがありません。下のボタンから画像を貼るか、まとめて追加できます。"
+      ? dict.sticker.emptyNone
       : activeTab.startsWith("recent:")
-        ? "このタブのステッカーはまだありません。送ると、最近使った順にここへ並びます。"
+        ? dict.sticker.emptyRecent
         : activeTab === "other"
-          ? "タグの付いていないステッカーはありません。"
-          : `「${activeTabLabel}」のステッカーはまだありません。プレビューのタグ編集から付けられます。`;
+          ? dict.sticker.emptyOther
+          : dict.sticker.emptyCategory(activeTabLabel);
 
   // The footer's round paper-plane is the panel's only send button.
   // While a sticker preview is showing it sends that sticker; in the
@@ -883,9 +885,9 @@ export function StickerPicker({
     : sendingMessage || !canSendMessage;
   const footerSendLabel = previewSticker
     ? sendSticker.isPending
-      ? "ステッカーを送信中"
-      : "このステッカーを送る"
-    : "メッセージを送る";
+      ? dict.sticker.sending
+      : dict.sticker.sendThis
+    : dict.board.sendMessage;
 
   return (
     // Fixed height (about half the screen) so the panel does not jump
@@ -917,7 +919,7 @@ export function StickerPicker({
         <div
           ref={tabRowWheelRef}
           role="tablist"
-          aria-label="ステッカーのカテゴリ"
+          aria-label={dict.sticker.categoriesLabel}
           className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {tabs.map((tab) => {
@@ -937,7 +939,7 @@ export function StickerPicker({
                 aria-haspopup={category ? "menu" : undefined}
                 aria-label={
                   category
-                    ? `カテゴリ「${tab.label}」（長押し・右クリックで名前変更・削除）`
+                    ? dict.sticker.categoryTab(tab.label)
                     : undefined
                 }
                 {...(category ? tagLongPressHandlers(category) : {})}
@@ -968,7 +970,7 @@ export function StickerPicker({
         <button
           type="button"
           aria-pressed={mode === "categories" && !showExpression}
-          aria-label="カテゴリを編集する"
+          aria-label={dict.sticker.editCategories}
           onClick={() => {
             setShowExpression(false);
             setMode(mode === "categories" ? "grid" : "categories");
@@ -983,7 +985,7 @@ export function StickerPicker({
         </button>
         <button
           type="button"
-          aria-label={atRoot ? "ステッカー一覧を閉じる" : "ひとつ戻る"}
+          aria-label={atRoot ? dict.sticker.closeList : dict.sticker.back}
           onClick={goBack}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)]"
         >
@@ -993,7 +995,7 @@ export function StickerPicker({
           ref={fileRef}
           type="file"
           accept="image/*"
-          aria-label="ステッカーにする画像を選ぶ"
+          aria-label={dict.sticker.chooseImage}
           className="sr-only"
           onChange={(event) => void onFile(event.target.files?.[0])}
         />
@@ -1002,7 +1004,7 @@ export function StickerPicker({
           type="file"
           accept="image/*"
           multiple
-          aria-label="まとめて追加する画像を選ぶ（複数選択できます）"
+          aria-label={dict.sticker.chooseBulkImages}
           className="sr-only"
           onChange={(event) => onBulkFiles(event.target.files)}
         />
@@ -1013,7 +1015,7 @@ export function StickerPicker({
         {showExpression ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <p className="mb-1.5 px-1 text-xs font-black text-[var(--text)]">
-              {meLabel}の表情を選ぶ
+              {dict.expressionPicker.chooseFor(meLabel)}
             </p>
             <ExpressionPicker
               label={meLabel}
@@ -1027,11 +1029,11 @@ export function StickerPicker({
           </div>
         ) : stickersQuery.isPending ? (
         <p className="flex flex-1 items-center justify-center px-1 text-center text-sm font-bold text-[var(--dim)]">
-          ステッカーを集めています…
+          {dict.sticker.loading}
         </p>
       ) : stickersQuery.error ? (
         <p className="flex flex-1 items-center justify-center px-1 text-center text-sm font-bold text-[var(--danger)]">
-          ステッカー一覧を開けませんでした。下の「アップロードして送信」からは貼れます。
+          {dict.sticker.loadFailed}
         </p>
       ) : mode === "categories" ? (
         <CategoryManager
@@ -1066,7 +1068,7 @@ export function StickerPicker({
           <div className="flex min-h-0 flex-1 items-center gap-1">
             <button
               type="button"
-              aria-label="前のステッカー"
+              aria-label={dict.sticker.previous}
               onClick={() => movePreview(-1)}
               className="flex h-10 w-8 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface-alt)]"
             >
@@ -1075,13 +1077,13 @@ export function StickerPicker({
             <div
               {...previewSwipe.handlers}
               role="group"
-              aria-label="ステッカープレビュー（横スワイプで前後へ）"
+              aria-label={dict.sticker.previewLabel}
               className="flex h-full min-h-0 min-w-0 flex-1 touch-pan-y items-center justify-center overflow-hidden rounded-xl bg-[var(--surface-alt)]/60 select-none"
             >
               <img
                 key={preview.id}
                 src={preview.url}
-                alt={`${preview.authorLabel}が追加したステッカーのプレビュー`}
+                alt={dict.sticker.previewAlt(preview.authorLabel)}
                 draggable={false}
                 className={`max-h-full max-w-[min(280px,72vw)] object-contain ${
                   slideDir === 1 ? "sticker-enter-next" : "sticker-enter-prev"
@@ -1094,7 +1096,7 @@ export function StickerPicker({
             </div>
             <button
               type="button"
-              aria-label="次のステッカー"
+              aria-label={dict.sticker.next}
               onClick={() => movePreview(1)}
               className="flex h-10 w-8 shrink-0 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface-alt)]"
             >
@@ -1117,7 +1119,7 @@ export function StickerPicker({
               <button
                 key={sticker.id}
                 type="button"
-                aria-label={`${index + 1}番目のステッカーをプレビュー`}
+                aria-label={dict.sticker.previewNth(index + 1)}
                 aria-pressed={sticker.id === preview.id}
                 onClick={() => {
                   setSlideDir(index >= previewIndex ? 1 : -1);
@@ -1153,7 +1155,7 @@ export function StickerPicker({
                     key={id}
                     type="button"
                     aria-haspopup="menu"
-                    aria-label={`カテゴリ「${category.name}」のステッカーを見る（長押し・右クリックで名前変更・削除）`}
+                    aria-label={dict.sticker.viewCategory(category.name)}
                     {...tagLongPressHandlers(category)}
                     onClick={() => {
                       if (tagClickSuppressed(id)) return;
@@ -1168,11 +1170,11 @@ export function StickerPicker({
             ) : (
               <button
                 type="button"
-                aria-label="その他（タグなし）のステッカーを見る"
+                aria-label={dict.sticker.viewOther}
                 onClick={() => pickTab("other")}
                 className="min-h-0 rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-[11px] font-bold text-[var(--dim)] ring-1 ring-[var(--border)]/70"
               >
-                その他
+                {dict.sticker.other}
               </button>
             )}
             <span className="min-w-2 flex-1" />
@@ -1181,7 +1183,7 @@ export function StickerPicker({
               onClick={() => setMode("grid")}
               className="rounded-full bg-[var(--surface-alt)] px-3 py-2 text-xs font-black text-[var(--text)] ring-1 ring-[var(--border)]"
             >
-              一覧に戻る
+              {dict.sticker.backToList}
             </button>
             <button
               type="button"
@@ -1189,7 +1191,7 @@ export function StickerPicker({
               className="flex items-center gap-1 rounded-full bg-[var(--surface-alt)] px-3 py-2 text-xs font-black text-[var(--text)] ring-1 ring-[var(--border)]"
             >
               <Tag size={13} aria-hidden />
-              タグ編集
+              {dict.sticker.editTags}
             </button>
           </div>
         </div>
@@ -1198,7 +1200,7 @@ export function StickerPicker({
           <div
             {...gridSwipe.handlers}
             role="group"
-            aria-label={`${activeTabLabel}のステッカー一覧（横スワイプでページ移動）`}
+            aria-label={dict.sticker.listLabel(activeTabLabel)}
             className="min-h-0 flex-1 touch-pan-y overflow-hidden select-none"
           >
             {pageStickers.length === 0 ? (
@@ -1220,11 +1222,10 @@ export function StickerPicker({
                   <button
                     key={sticker.id}
                     type="button"
-                    aria-label={`${sticker.authorLabel}が追加したステッカーをプレビュー${
-                      sticker.categoryIds.length > 0
-                        ? `（${sticker.categoryIds.map(categoryName).join("、")}）`
-                        : ""
-                    }`}
+                    aria-label={dict.sticker.previewBy(
+                      sticker.authorLabel,
+                      sticker.categoryIds.map(categoryName).join(dict.common.listSeparator),
+                    )}
                     onClick={() => openPreview(sticker)}
                     className="min-h-0 rounded-xl bg-[var(--surface-alt)]/60 p-1.5 hover:bg-[var(--surface-alt)]"
                   >
@@ -1243,7 +1244,7 @@ export function StickerPicker({
           <div className="mt-1.5 flex items-center justify-center gap-2">
             <button
               type="button"
-              aria-label="前のページ"
+              aria-label={dict.sticker.previousPage}
               disabled={safePage === 0}
               onClick={() => movePage(-1)}
               className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface-alt)] disabled:opacity-30"
@@ -1251,12 +1252,12 @@ export function StickerPicker({
               <ChevronLeft size={18} aria-hidden />
             </button>
             {pageCount <= 12 ? (
-              <span className="flex items-center gap-1.5" aria-label={`${safePage + 1} / ${pageCount}ページ`}>
+              <span className="flex items-center gap-1.5" aria-label={dict.sticker.pageOf(safePage + 1, pageCount)}>
                 {Array.from({ length: pageCount }, (_, i) => (
                   <button
                     key={i}
                     type="button"
-                    aria-label={`${i + 1}ページ目へ`}
+                    aria-label={dict.sticker.goToPage(i + 1)}
                     aria-current={i === safePage ? "page" : undefined}
                     onClick={() => {
                       setSlideDir(i >= safePage ? 1 : -1);
@@ -1275,7 +1276,7 @@ export function StickerPicker({
             )}
             <button
               type="button"
-              aria-label="次のページ"
+              aria-label={dict.sticker.nextPage}
               disabled={safePage >= pageCount - 1}
               onClick={() => movePage(1)}
               className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--dim)] hover:bg-[var(--surface-alt)] disabled:opacity-30"
@@ -1298,9 +1299,9 @@ export function StickerPicker({
         <button
           type="button"
           aria-expanded={showExpression}
-          aria-label={`表情を選ぶ（いまは「${expressionLabel(expression)}」）`}
+          aria-label={dict.expressionPicker.chooseCurrent(expressionLabel(expression))}
           onClick={() => setShowExpression((v) => !v)}
-          className={`shrink-0 rounded-[32%] transition ${
+          className={`shrink-0 rounded-[var(--avatar-radius)] transition ${
             showExpression
               ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--surface)]"
               : ""
@@ -1312,24 +1313,24 @@ export function StickerPicker({
           <button
             type="button"
             disabled={preparing || uploading || bulkProgress !== null}
-            aria-label="アップロードして送信（端末の画像をステッカーとして貼る）"
+            aria-label={dict.sticker.uploadAndSendLabel}
             onClick={() => fileRef.current?.click()}
             className="flex min-w-0 items-center justify-center gap-1.5 rounded-full bg-[var(--surface-alt)] px-4 py-2 text-sm font-black whitespace-nowrap text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
           >
             <Upload size={16} aria-hidden className="shrink-0" />
-            {preparing || uploading ? "アップロード中…" : "アップロードして送信"}
+            {preparing || uploading ? dict.sticker.uploading : dict.sticker.uploadAndSend}
           </button>
           <button
             type="button"
             disabled={preparing || uploading || bulkProgress !== null}
-            aria-label="まとめて追加（複数選んで、投稿せず一覧にだけ追加して自動分類）"
+            aria-label={dict.sticker.bulkAddLabel}
             onClick={() => bulkFileRef.current?.click()}
             className="flex min-w-0 items-center justify-center gap-1.5 rounded-full bg-[var(--surface-alt)] px-4 py-2 text-sm font-black whitespace-nowrap text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
           >
             <ImagePlus size={16} aria-hidden className="shrink-0" />
             {bulkProgress
-              ? `追加中… ${bulkProgress.done}/${bulkProgress.total}枚`
-              : "まとめて追加"}
+              ? dict.sticker.bulkAdding(bulkProgress.done, bulkProgress.total)
+              : dict.sticker.bulkAdd}
           </button>
         </div>
         <button
@@ -1351,7 +1352,7 @@ export function StickerPicker({
         <div
           ref={tagMenuRef}
           role="menu"
-          aria-label={`カテゴリ「${tagMenuCategory.name}」の操作`}
+          aria-label={dict.sticker.categoryActions(tagMenuCategory.name)}
           className="absolute z-50 w-56 overflow-hidden rounded-xl bg-[var(--surface)] py-1 shadow-lg ring-1 ring-[var(--border)]"
           style={{ left: tagMenu.left, top: tagMenu.top, bottom: tagMenu.bottom }}
         >
@@ -1367,7 +1368,7 @@ export function StickerPicker({
                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
               >
                 <Pencil size={15} aria-hidden />
-                名前変更
+                {dict.common.rename}
               </button>
               <button
                 type="button"
@@ -1376,14 +1377,14 @@ export function StickerPicker({
                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--danger)] hover:bg-[var(--surface-alt)]"
               >
                 <Trash2 size={15} aria-hidden />
-                削除
+                {dict.common.deleteAction}
               </button>
             </>
           )}
           {tagMenu.view === "rename" && (
             <div className="px-3 py-2">
               <label htmlFor="tag-rename-name" className="text-xs font-black text-[var(--dim)]">
-                カテゴリ名
+                {dict.sticker.categoryName}
               </label>
               <input
                 {...FIELDS.renameStickerCategory.name}
@@ -1416,14 +1417,14 @@ export function StickerPicker({
                   }
                   className="flex-1 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-black text-[var(--on-accent)] disabled:opacity-50"
                 >
-                  保存
+                  {dict.common.save}
                 </button>
                 <button
                   type="button"
                   onClick={() => setTagMenu(null)}
                   className="flex-1 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
                 >
-                  やめる
+                  {dict.common.cancel}
                 </button>
               </div>
             </div>
@@ -1431,26 +1432,26 @@ export function StickerPicker({
           {tagMenu.view === "delete" && (
             <div className="px-3 py-2">
               <p className="text-sm font-bold text-[var(--text)]">
-                「{tagMenuCategory.name}」を消しますか？
+                {dict.sticker.deleteCategoryConfirm(tagMenuCategory.name)}
               </p>
               <p className="mt-0.5 text-xs font-bold text-[var(--dim)]">
-                ステッカーは残り、タグだけ外れます。
+                {dict.sticker.deleteCategoryHint}
               </p>
               <div className="mt-2 flex gap-1.5">
                 <button
                   type="button"
                   disabled={deleteCategory.isPending}
                   onClick={() => deleteCategory.mutate(tagMenuCategory.id)}
-                  className="flex-1 rounded-full bg-[var(--danger)] px-3 py-1.5 text-xs font-black text-white disabled:opacity-50"
+                  className="flex-1 rounded-full bg-[var(--danger)] px-3 py-1.5 text-xs font-black text-[var(--on-danger)] disabled:opacity-50"
                 >
-                  消す
+                  {dict.common.delete}
                 </button>
                 <button
                   type="button"
                   onClick={() => setTagMenu(null)}
                   className="flex-1 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
                 >
-                  やめる
+                  {dict.common.cancel}
                 </button>
               </div>
             </div>
@@ -1508,7 +1509,7 @@ function CategoryManager({
     onSuccess: (result) => {
       setNewName("");
       setNewNameError("");
-      onNotice(`カテゴリ「${result.name}」を追加しました。`);
+      onNotice(dict.sticker.categoryAdded(result.name));
       onDone(`cat-${result.id}`);
     },
     onError,
@@ -1518,7 +1519,7 @@ function CategoryManager({
     mutationFn: (args: { id: number; name: string }) => api.renameStickerCategory(args),
     onSuccess: (_result, args) => {
       setEditingId(null);
-      onNotice(`カテゴリ名を「${args.name}」に変えました。`);
+      onNotice(dict.sticker.categoryRenamed(args.name));
     },
     onError,
     onSettled: invalidateStickers,
@@ -1527,7 +1528,7 @@ function CategoryManager({
     mutationFn: (id: number) => api.deleteStickerCategory({ id }),
     onSuccess: () => {
       setConfirmDeleteId(null);
-      onNotice("カテゴリを消しました。付いていたタグだけ外れています。");
+      onNotice(dict.sticker.categoryDeleted);
     },
     onError,
     onSettled: invalidateStickers,
@@ -1535,7 +1536,7 @@ function CategoryManager({
 
   const submitNew = () => {
     if (!newName.trim()) {
-      setNewNameError("カテゴリ名を書いてから追加してください。");
+      setNewNameError(dict.sticker.writeCategoryName);
       return;
     }
     if (!create.isPending) create.mutate(newName.trim());
@@ -1545,7 +1546,7 @@ function CategoryManager({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
         <p className="px-1 pb-2 text-xs font-bold text-[var(--dim)]">
-          最近使用・その他・全部は自動のタブです。ここでは分類タグだけ編集できます。
+          {dict.sticker.fixedTabsHint}
         </p>
         <ul className="flex flex-col gap-1.5">
           {categories.map((category) => (
@@ -1564,7 +1565,7 @@ function CategoryManager({
                   }}
                 >
                   <label htmlFor={`rename-category-${category.id}`} className="sr-only">
-                    カテゴリ名
+                    {dict.sticker.categoryName}
                   </label>
                   <input
                     {...FIELDS.renameStickerCategory.name}
@@ -1578,35 +1579,35 @@ function CategoryManager({
                     disabled={!draftName.trim() || rename.isPending}
                     className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-black text-[var(--on-accent)] disabled:opacity-50"
                   >
-                    保存
+                    {dict.common.save}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingId(null)}
                     className="shrink-0 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
                   >
-                    やめる
+                    {dict.common.cancel}
                   </button>
                 </form>
               ) : confirmDeleteId === category.id ? (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <p className="min-w-0 flex-1 text-sm font-bold text-[var(--text)]">
-                    「{category.name}」を消しますか？ステッカーは残り、タグだけ外れます。
+                    {dict.sticker.deleteCategoryConfirmInline(category.name)}
                   </p>
                   <button
                     type="button"
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(category.id)}
-                    className="shrink-0 rounded-full bg-[var(--danger)] px-3 py-1.5 text-xs font-black text-white disabled:opacity-50"
+                    className="shrink-0 rounded-full bg-[var(--danger)] px-3 py-1.5 text-xs font-black text-[var(--on-danger)] disabled:opacity-50"
                   >
-                    消す
+                    {dict.common.delete}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(null)}
                     className="shrink-0 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
                   >
-                    やめる
+                    {dict.common.cancel}
                   </button>
                 </div>
               ) : (
@@ -1614,12 +1615,12 @@ function CategoryManager({
                   <span className="min-w-0 flex-1 truncate text-sm font-black text-[var(--text)]">
                     {category.name}
                     <span className="ml-2 text-xs font-bold text-[var(--dim)]">
-                      {countOf(category.id)}枚
+                      {dict.sticker.count(countOf(category.id))}
                     </span>
                   </span>
                   <button
                     type="button"
-                    aria-label={`カテゴリ「${category.name}」の名前を変える`}
+                    aria-label={dict.sticker.renameCategory(category.name)}
                     onClick={() => {
                       setEditingId(category.id);
                       setDraftName(category.name);
@@ -1628,11 +1629,11 @@ function CategoryManager({
                     className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
                   >
                     <Pencil size={12} aria-hidden />
-                    名前変更
+                    {dict.common.rename}
                   </button>
                   <button
                     type="button"
-                    aria-label={`カテゴリ「${category.name}」を消す`}
+                    aria-label={dict.sticker.deleteCategory(category.name)}
                     onClick={() => {
                       setConfirmDeleteId(category.id);
                       setEditingId(null);
@@ -1640,7 +1641,7 @@ function CategoryManager({
                     className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--danger)] ring-1 ring-[var(--border)]"
                   >
                     <Trash2 size={12} aria-hidden />
-                    削除
+                    {dict.common.deleteAction}
                   </button>
                 </div>
               )}
@@ -1649,7 +1650,7 @@ function CategoryManager({
         </ul>
         {categories.length === 0 && (
           <p className="px-1 py-4 text-center text-sm font-bold text-[var(--dim)]">
-            カテゴリがまだありません。下から追加できます。
+            {dict.sticker.noCategories}
           </p>
         )}
       </div>
@@ -1661,7 +1662,7 @@ function CategoryManager({
         }}
       >
         <label htmlFor="new-category-name" className="sr-only">
-          新しいカテゴリ名
+          {dict.sticker.newCategoryName}
         </label>
         <input
           {...FIELDS.createStickerCategory.name}
@@ -1671,7 +1672,7 @@ function CategoryManager({
             setNewName(event.target.value);
             if (event.target.value.trim()) setNewNameError("");
           }}
-          placeholder="新しいカテゴリ名"
+          placeholder={dict.sticker.newCategoryName}
           className="min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-base text-[var(--text)] placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
         />
         <button
@@ -1680,7 +1681,7 @@ function CategoryManager({
           className="flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-black text-[var(--on-accent)] disabled:opacity-50"
         >
           <Plus size={15} aria-hidden />
-          追加
+          {dict.sticker.add}
         </button>
       </form>
       {newNameError && (
@@ -1736,11 +1737,13 @@ function TagEditor({
     onSuccess: () => {
       onNotice(
         selectedIds.length > 0
-          ? `タグを保存しました（${selectedIds
-              .map((id) => categories.find((c) => c.id === id)?.name ?? "")
-              .filter(Boolean)
-              .join("、")}）。`
-          : "タグを外しました。「その他」に入ります。",
+          ? dict.sticker.tagsSaved(
+              selectedIds
+                .map((id) => categories.find((c) => c.id === id)?.name ?? "")
+                .filter(Boolean)
+                .join(dict.common.listSeparator),
+            )
+          : dict.sticker.tagsRemoved,
       );
       onBack();
     },
@@ -1750,7 +1753,7 @@ function TagEditor({
   const hide = useMutation({
     mutationFn: () => api.hideSticker({ stickerId: sticker.id }),
     onSuccess: () => {
-      onNotice("ステッカーを一覧から消しました。貼った分はそのまま残ります。");
+      onNotice(dict.sticker.removedFromList);
       onHidden();
     },
     onError,
@@ -1767,9 +1770,11 @@ function TagEditor({
         setSelectedIds(
           categories.filter((c) => result.categoryNames.includes(c.name)).map((c) => c.id),
         );
-        onNotice(`自動でタグ付けしました（${result.categoryNames.join("、")}）。`);
+        onNotice(
+          dict.sticker.autoTagged(result.categoryNames.join(dict.common.listSeparator)),
+        );
       } else {
-        onNotice("合うカテゴリが見つかりませんでした。手で選んでください。");
+        onNotice(dict.sticker.autoTagNoMatch);
       }
       invalidateStickers();
     } catch (error) {
@@ -1787,14 +1792,14 @@ function TagEditor({
       <div className="flex items-center gap-3">
         <img
           src={sticker.url}
-          alt="タグを編集するステッカー"
+          alt={dict.sticker.editTagsAlt}
           draggable={false}
           className="h-20 w-20 shrink-0 rounded-xl bg-[var(--surface-alt)]/60 object-contain p-1"
         />
         <div className="min-w-0">
-          <p className="text-sm font-black text-[var(--text)]">タグを選ぶ（複数OK）</p>
+          <p className="text-sm font-black text-[var(--text)]">{dict.sticker.chooseTags}</p>
           <p className="mt-0.5 text-xs font-bold text-[var(--dim)]">
-            どれも選ばないと「その他」に入ります。
+            {dict.sticker.chooseTagsHint}
           </p>
           <button
             type="button"
@@ -1803,7 +1808,7 @@ function TagEditor({
             className="mt-2 flex items-center gap-1 rounded-full bg-[var(--surface-alt)] px-3 py-1.5 text-xs font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
           >
             <Sparkles size={13} aria-hidden />
-            {autoTagging ? "画像を見ています…" : "自動でタグ付け"}
+            {autoTagging ? dict.sticker.autoTagging : dict.sticker.autoTag}
           </button>
         </div>
       </div>
@@ -1815,7 +1820,7 @@ function TagEditor({
               key={category.id}
               type="button"
               aria-pressed={active}
-              aria-label={`タグ「${category.name}」を${active ? "外す" : "付ける"}`}
+              aria-label={dict.sticker.tagToggle(category.name, active)}
               onClick={() => toggle(category.id)}
               className={`flex items-center gap-1 rounded-full px-3.5 py-2 text-sm font-black ${
                 active
@@ -1830,7 +1835,7 @@ function TagEditor({
         })}
         {categories.length === 0 && (
           <p className="text-sm font-bold text-[var(--dim)]">
-            カテゴリがまだありません。右上の鉛筆ボタンから追加できます。
+            {dict.sticker.noCategoriesHint}
           </p>
         )}
       </div>
@@ -1838,22 +1843,22 @@ function TagEditor({
         {confirmHide ? (
           <>
             <p className="min-w-0 flex-1 text-xs font-bold text-[var(--dim)]">
-              一覧から消しますか？貼った分は残ります。
+              {dict.sticker.removeConfirm}
             </p>
             <button
               type="button"
               disabled={hide.isPending}
               onClick={() => hide.mutate()}
-              className="rounded-full bg-[var(--danger)] px-3 py-2 text-xs font-black text-white disabled:opacity-50"
+              className="rounded-full bg-[var(--danger)] px-3 py-2 text-xs font-black text-[var(--on-danger)] disabled:opacity-50"
             >
-              消す
+              {dict.common.delete}
             </button>
             <button
               type="button"
               onClick={() => setConfirmHide(false)}
               className="rounded-full bg-[var(--surface-alt)] px-3 py-2 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
             >
-              やめる
+              {dict.common.cancel}
             </button>
           </>
         ) : (
@@ -1863,7 +1868,7 @@ function TagEditor({
             className="flex items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-[var(--danger)] ring-1 ring-[var(--border)]"
           >
             <Trash2 size={13} aria-hidden />
-            一覧から消す
+            {dict.sticker.removeFromList}
           </button>
         )}
         <span className="min-w-2 flex-1" />
@@ -1872,7 +1877,7 @@ function TagEditor({
           onClick={onBack}
           className="rounded-full bg-[var(--surface-alt)] px-4 py-2 text-sm font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
         >
-          戻る
+          {dict.sticker.backAction}
         </button>
         <button
           type="button"
@@ -1880,7 +1885,7 @@ function TagEditor({
           onClick={() => save.mutate()}
           className="rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-black text-[var(--on-accent)] shadow disabled:opacity-50"
         >
-          {save.isPending ? "保存中…" : "タグを保存"}
+          {save.isPending ? dict.common.saving : dict.sticker.saveTags}
         </button>
       </div>
     </div>

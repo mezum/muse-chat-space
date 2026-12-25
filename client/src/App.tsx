@@ -45,13 +45,14 @@ import {
   type PreparedSticker,
 } from "./StickerPicker";
 import { ProfileSettings } from "./ProfileSettings";
+import { dict } from "./dict";
 
 const FIELDS = actionFields<typeof Actions>();
 
 const HIDE_SEEN_STORAGE_KEY = "message-board:hide-seen";
 
 setFailureNoticeText((_error, message) =>
-  /[぀-ヿ一-鿿]/.test(message) ? message : "うまくいきませんでした。もう一度試してください。",
+  /[぀-ヿ一-鿿]/.test(message) ? message : dict.common.genericError,
 );
 
 type Board = ApiResponse<typeof api, "listBoard">;
@@ -60,7 +61,7 @@ type Note = Board["messages"][number];
 // Short label for aria text and the pinned list, where a sticker message
 // has no body to quote.
 function noteLabel(note: Note): string {
-  return note.sticker ? "ステッカー" : note.body.slice(0, 20);
+  return note.sticker ? dict.board.sticker : note.body.slice(0, 20);
 }
 
 function timeLabel(iso: string): string {
@@ -77,11 +78,11 @@ function dayLabel(iso: string): string {
   const d = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (dayKey(iso) === dayKey(today.toISOString())) return "今日";
-  if (dayKey(iso) === dayKey(yesterday.toISOString())) return "昨日";
-  const weekday = d.toLocaleDateString("ja-JP", { weekday: "short" });
-  const base = `${d.getMonth() + 1}月${d.getDate()}日（${weekday}）`;
-  return d.getFullYear() === today.getFullYear() ? base : `${d.getFullYear()}年${base}`;
+  if (dayKey(iso) === dayKey(today.toISOString())) return dict.date.today;
+  if (dayKey(iso) === dayKey(yesterday.toISOString())) return dict.date.yesterday;
+  const weekday = d.toLocaleDateString(dict.date.locale, { weekday: "short" });
+  const base = dict.date.monthDay(d.getMonth() + 1, d.getDate(), weekday);
+  return d.getFullYear() === today.getFullYear() ? base : dict.date.yearMonthDay(d.getFullYear(), base);
 }
 
 export function App() {
@@ -111,7 +112,7 @@ export function App() {
   // Stable identity so memoized message bubbles are not invalidated by it.
   const onError = useCallback((error: unknown) => {
     const message = error instanceof Error ? error.message : "";
-    setNotice(/[぀-ヿ一-鿿]/.test(message) ? message : "うまくいきませんでした。もう一度試してください。");
+    setNotice(/[぀-ヿ一-鿿]/.test(message) ? message : dict.common.genericError);
   }, []);
 
   // Composer state
@@ -189,7 +190,7 @@ export function App() {
       setBodyError("");
       setNotice(
         result.notified
-          ? "重要なメッセージとして、発言者以外の皆に内容と一緒に通知しました。"
+          ? dict.board.importantNotified
           : "",
       );
       nearBottomRef.current = true;
@@ -208,8 +209,10 @@ export function App() {
     onSuccess: (result) => {
       setNotice(
         result.categoryNames.length > 0
-          ? `ステッカーを貼りました。カテゴリ: ${result.categoryNames.join("、")}`
-          : "ステッカーを貼りました。カテゴリは「その他」に入っています。",
+          ? dict.board.stickerPostedWithCategories(
+              result.categoryNames.join(dict.common.listSeparator),
+            )
+          : dict.board.stickerPostedOther,
       );
     },
     onError,
@@ -220,7 +223,7 @@ export function App() {
   });
   const onUploadSticker = (prepared: PreparedSticker) => {
     setStickerOpen(false);
-    setNotice("ステッカーをアップロード中…");
+    setNotice(dict.board.stickerUploading);
     nearBottomRef.current = true;
     uploadSticker.mutate({ prepared, expression });
     setExpression("normal");
@@ -248,8 +251,8 @@ export function App() {
     setBulkProgress({ done: 0, total: batch.length });
     setNotice(
       files.length > batch.length
-        ? `一度に50枚までです。最初の50枚を追加中… 0/${batch.length}枚`
-        : `ステッカーを追加中… 0/${batch.length}枚`,
+        ? dict.board.bulkTooMany(batch.length)
+        : dict.board.bulkProgress(0, batch.length),
     );
     let added = 0;
     let reused = 0;
@@ -266,19 +269,19 @@ export function App() {
       }
       const done = index + 1;
       setBulkProgress({ done, total: batch.length });
-      if (done < batch.length) setNotice(`ステッカーを追加中… ${done}/${batch.length}枚`);
+      if (done < batch.length) setNotice(dict.board.bulkProgress(done, batch.length));
     }
     bulkRunningRef.current = false;
     setBulkProgress(null);
     queryClient.invalidateQueries({ queryKey: ["stickers"] });
     const parts: string[] = [];
-    if (added > 0) parts.push(`${added}枚を追加しました`);
-    if (reused > 0) parts.push(`${reused}枚は既存でした`);
-    if (failed > 0) parts.push(`${failed}枚は追加できませんでした`);
+    if (added > 0) parts.push(dict.board.bulkAdded(added));
+    if (reused > 0) parts.push(dict.board.bulkReused(reused));
+    if (failed > 0) parts.push(dict.board.bulkFailed(failed));
     setNotice(
       added + reused > 0
-        ? `${parts.join("。")}。自動で分類済みです。`
-        : "追加できませんでした。別の画像で試してください。",
+        ? dict.board.bulkSummary(parts)
+        : dict.board.bulkNoneAdded,
     );
   };
 
@@ -290,7 +293,7 @@ export function App() {
     onSuccess: (result) => {
       if (result.created) {
         setNotice(
-          `${result.profile.displayName}と相方の${result.profile.partnerName}で参加しました。名前やアイコンは設定から変えられます。`,
+          dict.board.joined(result.profile.displayName, result.profile.partnerName),
         );
       }
     },
@@ -303,7 +306,7 @@ export function App() {
     if (!meForEnsure?.needsSetup || !meForEnsure.accountKey) return;
     if (ensureTriedForRef.current === meForEnsure.accountKey) return;
     ensureTriedForRef.current = meForEnsure.accountKey;
-    setNotice("はじめまして。名前とアイコンを準備しています…");
+    setNotice(dict.board.preparingProfile);
     ensureProfile.mutate();
     // ensureProfile is a fresh mutation object each render; the ref
     // guard above is what makes this run once per account.
@@ -313,10 +316,10 @@ export function App() {
   const submit = (event?: FormEvent, fromPanel = false) => {
     event?.preventDefault();
     if (!body.trim()) {
-      setBodyError("メッセージを書いてから送ってください。");
+      setBodyError(dict.board.writeFirst);
       // The composer (and its error line) is hidden while the sticker
       // panel is open, so say it in the notice above the panel instead.
-      if (fromPanel) setNotice("メッセージを書いてから送ってください。");
+      if (fromPanel) setNotice(dict.board.writeFirst);
       return;
     }
     if (!add.isPending) add.mutate();
@@ -491,7 +494,7 @@ export function App() {
         <div className="flex items-center gap-2">
           <h1 className="font-display flex min-w-0 flex-1 items-center gap-2 text-xl font-black text-[var(--wall-text)]">
             <Home size={21} aria-hidden className="shrink-0 text-[var(--accent)]" />
-            <span className="truncate">伝言ボード</span>
+            <span className="truncate">{dict.board.title}</span>
           </h1>
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {me?.canManageProfile &&
@@ -510,8 +513,8 @@ export function App() {
                     type="button"
                     aria-haspopup="menu"
                     aria-expanded={settingsMenuOpen}
-                    aria-label="設定"
-                    title="設定"
+                    aria-label={dict.board.settings}
+                    title={dict.board.settings}
                     onClick={() => setSettingsMenuOpen((v) => !v)}
                     className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
                       settingsMenuOpen
@@ -525,7 +528,7 @@ export function App() {
                     <div
                       ref={settingsMenuRef}
                       role="menu"
-                      aria-label="設定メニュー"
+                      aria-label={dict.board.settingsMenu}
                       className="absolute top-full right-0 z-50 mt-1.5 w-52 overflow-hidden rounded-2xl bg-[var(--surface)] py-1.5 shadow-lg ring-1 ring-[var(--border)]"
                     >
                       <button
@@ -539,7 +542,7 @@ export function App() {
                         className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
                       >
                         <User size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
-                        プロフィール編集
+                        {dict.board.profileEdit}
                       </button>
                       <button
                         type="button"
@@ -551,7 +554,7 @@ export function App() {
                         className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
                       >
                         <Users size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
-                        メンバーリスト
+                        {dict.board.memberList}
                       </button>
                     </div>
                   )}
@@ -559,12 +562,12 @@ export function App() {
               )}
             <button
               type="button"
-              aria-label="見た・完了を隠す"
+              aria-label={dict.board.hideSeen}
               aria-pressed={hideSeen}
               title={
                 hideSeen
-                  ? "見た・完了を隠す（現在：隠しています）"
-                  : "見た・完了を隠す（現在：表示しています）"
+                  ? dict.board.hideSeenNowHiding
+                  : dict.board.hideSeenNowShowing
               }
               onClick={() => setHideSeen((v) => !v)}
               className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
@@ -594,7 +597,8 @@ export function App() {
             >
               <Pin size={15} aria-hidden className="shrink-0 text-[var(--crystal)]" />
               <span className="shrink-0 text-xs font-black text-[var(--crystal)]">
-                ピン留め{pinnedNotes.length > 1 ? ` ${pinnedNotes.length}件` : ""}
+                {dict.board.pinned}
+                {pinnedNotes.length > 1 ? dict.board.pinnedCount(pinnedNotes.length) : ""}
               </span>
               <Avatar
                 label={latestPinned.authorLabel}
@@ -603,8 +607,8 @@ export function App() {
                 avatar={latestPinned.authorAvatar}
               />
               <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
-                <span className="font-bold">{latestPinned.authorLabel}：</span>
-                {latestPinned.sticker ? "ステッカー" : latestPinned.body}
+                <span className="font-bold">{dict.board.authorPrefix(latestPinned.authorLabel)}</span>
+                {latestPinned.sticker ? dict.board.sticker : latestPinned.body}
               </span>
               <ChevronDown
                 size={16}
@@ -625,8 +629,8 @@ export function App() {
                         {dayLabel(note.createdAt)} {timeLabel(note.createdAt)}
                       </span>
                       <span className="min-w-0 flex-1 text-sm break-words text-[var(--text)]">
-                        <span className="font-bold">{note.authorLabel}：</span>
-                        {note.sticker ? "ステッカー" : note.body}
+                        <span className="font-bold">{dict.board.authorPrefix(note.authorLabel)}</span>
+                        {note.sticker ? dict.board.sticker : note.body}
                       </span>
                     </button>
                   </li>
@@ -645,9 +649,9 @@ export function App() {
         }}
         className="min-h-0 flex-1 overflow-y-auto"
       >
-        <main aria-label="メッセージ" className="mx-auto w-full max-w-3xl px-4 pt-1 pb-4">
+        <main aria-label={dict.board.messagesLabel} className="mx-auto w-full max-w-3xl px-4 pt-1 pb-4">
           {board.isPending && (
-            <p className="py-10 text-center text-sm text-[var(--wall-dim)]">メッセージを集めています…</p>
+            <p className="py-10 text-center text-sm text-[var(--wall-dim)]">{dict.board.loadingMessages}</p>
           )}
           {board.error && (
             <div className="rounded-[var(--radius)] bg-[var(--surface)] p-5 text-center shadow">
@@ -655,14 +659,14 @@ export function App() {
                 {board.error instanceof Error &&
                 /[぀-ヿ一-鿿]/.test(board.error.message)
                   ? board.error.message
-                  : "ボードを開けませんでした。少し待って、もう一度試してください。"}
+                  : dict.board.openFailed}
               </p>
               <button
                 type="button"
                 onClick={() => board.refetch()}
                 className="mt-3 rounded-full bg-[var(--accent)] px-5 py-2 font-bold text-[var(--on-accent)]"
               >
-                もう一度開く
+                {dict.board.reopen}
               </button>
             </div>
           )}
@@ -671,16 +675,16 @@ export function App() {
               <p className="font-display text-lg font-bold text-[var(--wall-text)]">
                 {allNotes.length === 0
                   ? canWrite
-                    ? "まだメッセージがありません"
-                    : "このボードのメンバーだけが見られます"
-                  : "表示するメッセージはありません"}
+                    ? dict.board.emptyTitle
+                    : dict.board.membersOnlyTitle
+                  : dict.board.noVisibleTitle}
               </p>
               <p className="mt-1 text-sm text-[var(--wall-dim)]">
                 {allNotes.length === 0
                   ? canWrite
-                    ? "下の入力欄から最初のひとことを送ってみましょう。みんなの相方も、ここに書き込めます。"
-                    : "共有されたメンバーか、その相方のMuseから開くと、メッセージが見られます。"
-                  : "右上の目のボタンを押すと、隠したメッセージも表示されます。"}
+                    ? dict.board.emptyHint
+                    : dict.board.membersOnlyHint
+                  : dict.board.hiddenHint}
               </p>
             </div>
           )}
@@ -734,8 +738,7 @@ export function App() {
           )}
           {!board.data ? null : me?.isAgent && me.profile && !me.profile.partnerCanSpeak ? (
             <p className="pb-3 text-sm text-[var(--wall-text)]">
-              相方の発言はオフになっています。{me.profile.displayName}
-              が設定でオンにすると喋れます。
+              {dict.board.partnerSpeechOff(me.profile.displayName)}
             </p>
           ) : canWrite ? (
             stickerOpen && me ? (
@@ -767,7 +770,7 @@ export function App() {
                 {pickerOpen && me && (
                   <div className="mb-2">
                     <p className="mb-1.5 px-1 text-xs font-black text-[var(--wall-text)]">
-                      {me.label}の表情を選ぶ
+                      {dict.expressionPicker.chooseFor(me.label)}
                     </p>
                     <ExpressionPicker
                       label={me.label}
@@ -784,9 +787,9 @@ export function App() {
                   <button
                     type="button"
                     aria-expanded={pickerOpen}
-                    aria-label={`表情を選ぶ（いまは「${expressionLabel(expression)}」）`}
+                    aria-label={dict.expressionPicker.chooseCurrent(expressionLabel(expression))}
                     onClick={() => setPickerOpen((v) => !v)}
-                    className={`shrink-0 rounded-[32%] transition ${
+                    className={`shrink-0 rounded-[var(--avatar-radius)] transition ${
                       pickerOpen ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]" : ""
                     }`}
                   >
@@ -798,7 +801,7 @@ export function App() {
                     />
                   </button>
                   <label htmlFor="note-body" className="sr-only">
-                    メッセージ
+                    {dict.board.composerLabel}
                   </label>
                   <div className="relative min-w-0 flex-1">
                     <textarea
@@ -811,7 +814,7 @@ export function App() {
                       }}
                       onKeyDown={onComposerKeyDown}
                       rows={Math.min(4, Math.max(1, body.split("\n").length))}
-                      placeholder="メッセージを入力"
+                      placeholder={dict.board.composerPlaceholder}
                       className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-2.5 pr-12 pl-3.5 text-base text-[var(--text)] shadow-sm placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
                     />
                     {/* Inside the input's bottom-right corner. A one-line
@@ -822,7 +825,7 @@ export function App() {
                     <button
                       type="button"
                       aria-expanded={stickerOpen}
-                      aria-label="ステッカーを選ぶ"
+                      aria-label={dict.board.chooseSticker}
                       onClick={() => {
                         setPickerOpen(false);
                         setStickerOpen(true);
@@ -835,7 +838,7 @@ export function App() {
                   <button
                     type="submit"
                     disabled={add.isPending}
-                    aria-label="メッセージを送る"
+                    aria-label={dict.board.sendMessage}
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow transition hover:brightness-105 disabled:opacity-50"
                   >
                     <Send size={19} aria-hidden />
@@ -847,14 +850,14 @@ export function App() {
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-[var(--wall-dim)]">
-                    アイコンをタップすると表情変更。Shift + Enter で送信。
+                    {dict.board.composerHint}
                   </p>
                 )}
               </form>
             )
           ) : (
             <p className="pb-3 text-sm text-[var(--wall-text)]">
-              ここには書き込めません。このボードのメンバーとして開くと、メッセージを送れます。
+              {dict.board.cannotWrite}
             </p>
           )}
         </div>
@@ -957,7 +960,7 @@ const MessageBubble = memo(function MessageBubble({
   const iHearted = note.hearts.some((r) => r.key === meKey);
   // The same toggle reads 見たよ on someone else's message and 完了 on my
   // own — for the author it is a done/check mark, not a read receipt.
-  const seenToggleLabel = mine ? "完了" : "見たよ";
+  const seenToggleLabel = mine ? dict.board.done : dict.board.seen;
   // Likewise in the receipt line: the author's own mark shows as 完了済み,
   // everyone else's as 見たよ, whoever is looking.
   const authorCompleted = note.seenBy.some((r) => r.key === note.authorKey);
@@ -1009,7 +1012,8 @@ const MessageBubble = memo(function MessageBubble({
   });
   const setPinned = useMutation({
     mutationFn: () => api.setPinned({ id: note.id, pinned: !note.pinned }),
-    onSuccess: () => onNotice(note.pinned ? "ピン留めを外しました。" : "上にピン留めしました。"),
+    onSuccess: () =>
+      onNotice(note.pinned ? dict.board.unpinnedNotice : dict.board.pinnedNotice),
     onError,
     onSettled: invalidate,
   });
@@ -1019,14 +1023,14 @@ const MessageBubble = memo(function MessageBubble({
     onSuccess: () => {
       setEditing(false);
       setEditPickerOpen(false);
-      onNotice("メッセージを書き直しました。");
+      onNotice(dict.board.rewrittenNotice);
     },
     onError,
     onSettled: invalidate,
   });
   const remove = useMutation({
     mutationFn: () => api.deleteMessage({ id: note.id }),
-    onSuccess: () => onNotice("メッセージを消しました。"),
+    onSuccess: () => onNotice(dict.board.deletedNotice),
     onError,
     onSettled: invalidate,
   });
@@ -1053,7 +1057,7 @@ const MessageBubble = memo(function MessageBubble({
           <p className="mb-0.5 px-1 text-xs font-black text-[var(--wall-text)]">
             {note.authorLabel}
             {note.actorLabel && (
-              <span className="ml-1 font-normal text-[var(--wall-dim)]">（{note.actorLabel}）</span>
+              <span className="ml-1 font-normal text-[var(--wall-dim)]">{dict.board.actorLabel(note.actorLabel)}</span>
             )}
           </p>
         )}
@@ -1066,13 +1070,13 @@ const MessageBubble = memo(function MessageBubble({
                 <p className="mb-1 px-1">
                   <span className="flex items-center gap-0.5 text-[11px] font-black text-[var(--crystal)]">
                     <Pin size={11} aria-hidden />
-                    ピン留め中
+                    {dict.board.pinnedNow}
                   </span>
                 </p>
               )}
               <img
                 src={note.sticker.url}
-                alt={`${note.authorLabel}のステッカー`}
+                alt={dict.board.stickerAlt(note.authorLabel)}
                 width={note.sticker.width ?? undefined}
                 height={note.sticker.height ?? undefined}
                 loading="lazy"
@@ -1095,7 +1099,7 @@ const MessageBubble = memo(function MessageBubble({
                   }`}
                 >
                   <Pin size={11} aria-hidden />
-                  ピン留め中
+                  {dict.board.pinnedNow}
                 </span>
               </p>
             )}
@@ -1105,9 +1109,9 @@ const MessageBubble = memo(function MessageBubble({
                   <button
                     type="button"
                     aria-expanded={editPickerOpen}
-                    aria-label={`表情を選ぶ（いまは「${expressionLabel(draftExpression)}」）`}
+                    aria-label={dict.expressionPicker.chooseCurrent(expressionLabel(draftExpression))}
                     onClick={() => setEditPickerOpen((v) => !v)}
-                    className={`shrink-0 rounded-[32%] transition ${
+                    className={`shrink-0 rounded-[var(--avatar-radius)] transition ${
                       editPickerOpen ? "ring-2 ring-[var(--accent)]" : ""
                     }`}
                   >
@@ -1119,7 +1123,7 @@ const MessageBubble = memo(function MessageBubble({
                     />
                   </button>
                   <label htmlFor={`edit-${note.id}`} className="sr-only">
-                    メッセージを書き直す
+                    {dict.board.rewriteLabel}
                   </label>
                   <textarea
                     {...FIELDS.updateMessage.body}
@@ -1151,7 +1155,7 @@ const MessageBubble = memo(function MessageBubble({
                     onClick={() => save.mutate()}
                     className="rounded-full bg-[var(--wall-text)] px-4 py-1.5 text-sm font-black text-[var(--bg)] disabled:opacity-50"
                   >
-                    保存する
+                    {dict.common.saveAction}
                   </button>
                   <button
                     type="button"
@@ -1163,7 +1167,7 @@ const MessageBubble = memo(function MessageBubble({
                     }}
                     className="rounded-full bg-[var(--surface-alt)] px-4 py-1.5 text-sm font-bold text-[var(--text)]"
                   >
-                    やめる
+                    {dict.common.cancel}
                   </button>
                 </div>
               </div>
@@ -1182,13 +1186,13 @@ const MessageBubble = memo(function MessageBubble({
             {seenByOthers.length > 0 && (
               <span className="flex items-center gap-1">
                 <Eye size={11} aria-hidden />
-                {seenByOthers.map((r) => r.label).join("、")}が見たよ
+                {dict.board.seenBy(seenByOthers.map((r) => r.label).join(dict.common.listSeparator))}
               </span>
             )}
             {authorCompleted && (
               <span className="flex items-center gap-0.5 text-[var(--crystal)]">
                 <Check size={11} aria-hidden />
-                完了済み
+                {dict.board.doneMark}
               </span>
             )}
           </p>
@@ -1202,9 +1206,9 @@ const MessageBubble = memo(function MessageBubble({
               aria-label={
                 mine
                   ? iSaw
-                    ? `「${noteLabel(note)}」の完了を取り消す`
-                    : `「${noteLabel(note)}」を完了にする`
-                  : `「${noteLabel(note)}」を見たよ`
+                    ? dict.board.undoDone(noteLabel(note))
+                    : dict.board.markDone(noteLabel(note))
+                  : dict.board.markSeen(noteLabel(note))
               }
               disabled={react.isPending}
               onClick={() => react.mutate("seen")}
@@ -1220,7 +1224,7 @@ const MessageBubble = memo(function MessageBubble({
             <button
               type="button"
               aria-pressed={iHearted}
-              aria-label={`「${noteLabel(note)}」にハート`}
+              aria-label={dict.board.heartFor(noteLabel(note))}
               disabled={react.isPending}
               onClick={() => react.mutate("heart")}
               className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
@@ -1230,14 +1234,14 @@ const MessageBubble = memo(function MessageBubble({
               }`}
             >
               <Heart size={12} aria-hidden fill={iHearted ? "currentColor" : "none"} />
-              {note.hearts.length > 0 ? note.hearts.length : "ハート"}
+              {note.hearts.length > 0 ? note.hearts.length : dict.board.heart}
             </button>
             <button
               ref={menuButtonRef}
               type="button"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              aria-label="ピン留め・編集・削除のメニュー"
+              aria-label={dict.board.messageMenu}
               onClick={() => (menuOpen ? setMenuOpen(false) : openMenu())}
               className={`flex h-7 w-7 items-center justify-center rounded-full ${
                 menuOpen
@@ -1251,7 +1255,7 @@ const MessageBubble = memo(function MessageBubble({
               <div
                 ref={menuRef}
                 role="menu"
-                aria-label="メッセージの操作"
+                aria-label={dict.board.messageActions}
                 className="fixed z-50 w-44 overflow-hidden rounded-xl bg-[var(--surface)] py-1 shadow-lg ring-1 ring-[var(--border)]"
                 style={menuPos}
               >
@@ -1270,7 +1274,7 @@ const MessageBubble = memo(function MessageBubble({
                   ) : (
                     <Pin size={15} aria-hidden />
                   )}
-                  {note.pinned ? "ピン留めを外す" : "ピン留めする"}
+                  {note.pinned ? dict.board.unpin : dict.board.pin}
                 </button>
                 {canEdit && (
                   <>
@@ -1288,13 +1292,13 @@ const MessageBubble = memo(function MessageBubble({
                         className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
                       >
                         <Pencil size={15} aria-hidden />
-                        書き直す
+                        {dict.board.rewrite}
                       </button>
                     )}
                     {confirmDelete ? (
                       <>
                         <p className="px-3 pt-2 pb-1 text-xs font-bold text-[var(--dim)]">
-                          本当に消しますか？
+                          {dict.board.deleteConfirm}
                         </p>
                         <button
                           type="button"
@@ -1307,7 +1311,7 @@ const MessageBubble = memo(function MessageBubble({
                           className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-black text-[var(--danger)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
                         >
                           <Trash2 size={15} aria-hidden />
-                          消す
+                          {dict.common.delete}
                         </button>
                         <button
                           type="button"
@@ -1315,7 +1319,7 @@ const MessageBubble = memo(function MessageBubble({
                           onClick={() => setConfirmDelete(false)}
                           className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
                         >
-                          やめる
+                          {dict.common.cancel}
                         </button>
                       </>
                     ) : (
@@ -1326,7 +1330,7 @@ const MessageBubble = memo(function MessageBubble({
                         className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--danger)] hover:bg-[var(--surface-alt)]"
                       >
                         <Trash2 size={15} aria-hidden />
-                        消す
+                        {dict.common.delete}
                       </button>
                     )}
                   </>

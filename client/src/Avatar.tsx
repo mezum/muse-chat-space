@@ -12,6 +12,8 @@
 import { memo, useState } from "react";
 import type { ApiResponse } from "./api";
 import { api } from "./api";
+import { appearance } from "./appearance";
+import { dict } from "./dict";
 
 export type Expression = ApiResponse<typeof api, "listBoard">["messages"][number]["expression"];
 export type AvatarInfo = ApiResponse<typeof api, "listBoard">["me"]["avatar"];
@@ -21,38 +23,27 @@ export type MemberProfile = ApiResponse<typeof api, "listBoard">["members"][numb
 // message stores which expression its author picked, and the icon beside
 // the message shows that face.
 export const EXPRESSIONS: { key: Expression; label: string }[] = [
-  { key: "normal", label: "ふつう" },
-  { key: "smile", label: "にっこり" },
-  { key: "excited", label: "わくわく" },
-  { key: "surprised", label: "びっくり" },
-  { key: "sleepy", label: "ねむい" },
-  { key: "troubled", label: "こまった" },
-  { key: "love", label: "だいすき" },
-  { key: "tired", label: "おつかれ" },
+  { key: "normal", label: dict.expressions.normal },
+  { key: "smile", label: dict.expressions.smile },
+  { key: "excited", label: dict.expressions.excited },
+  { key: "surprised", label: dict.expressions.surprised },
+  { key: "sleepy", label: dict.expressions.sleepy },
+  { key: "troubled", label: dict.expressions.troubled },
+  { key: "love", label: dict.expressions.love },
+  { key: "tired", label: dict.expressions.tired },
 ];
 
 export function expressionLabel(key: Expression): string {
-  return EXPRESSIONS.find((e) => e.key === key)?.label ?? "ふつう";
+  return EXPRESSIONS.find((e) => e.key === key)?.label ?? dict.expressions.normal;
 }
 
-// Pastel grounds for initial-letter icons, picked by name so a member
-// keeps the same colour everywhere. Text is a fixed deep brown, readable
-// on every one of these in both modes.
-const INITIAL_BG = [
-  "#f7dcc4",
-  "#f9e2ae",
-  "#dceccb",
-  "#cfe6dd",
-  "#d3e4f5",
-  "#e3d9f2",
-  "#f6d7e0",
-  "#f3d9c8",
-];
-
+// Pastel grounds for initial-letter icons (appearance.avatar), picked
+// by name so a member keeps the same colour everywhere.
 function initialBg(label: string): string {
+  const grounds = appearance.avatar.initialBackgrounds;
   let hash = 0;
   for (let i = 0; i < label.length; i++) hash = (hash * 31 + label.charCodeAt(i)) >>> 0;
-  return INITIAL_BG[hash % INITIAL_BG.length] ?? "#f7dcc4";
+  return grounds[hash % grounds.length] ?? grounds[0];
 }
 
 // Memoized: with up to 200 messages on screen, a refetch should only
@@ -60,7 +51,7 @@ function initialBg(label: string): string {
 export const Avatar = memo(function Avatar({
   label,
   expression = "normal",
-  size = 40,
+  size = appearance.avatar.defaultSize,
   avatar,
 }: {
   label: string;
@@ -82,12 +73,12 @@ export const Avatar = memo(function Avatar({
     return (
       <img
         src={expressionSrc}
-        alt={`${label}（${expressionLabel(expression)}）`}
+        alt={dict.expressionPicker.avatarAlt(label, expressionLabel(expression))}
         width={size}
         height={size}
         draggable={false}
         onError={() => setFailedSrc(expressionSrc)}
-        className="block shrink-0 rounded-[32%] object-cover shadow-sm ring-1 ring-[var(--border)]"
+        className="block shrink-0 rounded-[var(--avatar-radius)] object-cover shadow-sm ring-1 ring-[var(--border)]"
         style={{ width: size, height: size, backgroundColor: initialBg(label) }}
       />
     );
@@ -100,12 +91,12 @@ export const Avatar = memo(function Avatar({
       const row = Math.floor(index / 4);
       return (
         <span
-          className="relative block shrink-0 overflow-hidden rounded-[32%] shadow-sm ring-1 ring-[var(--border)]"
+          className="relative block shrink-0 overflow-hidden rounded-[var(--avatar-radius)] shadow-sm ring-1 ring-[var(--border)]"
           style={{ width: size, height: size, backgroundColor: initialBg(label) }}
         >
           <img
             src={avatar.url}
-            alt={`${label}（${expressionLabel(expression)}）`}
+            alt={dict.expressionPicker.avatarAlt(label, expressionLabel(expression))}
             draggable={false}
             onError={() => setFailedSrc(avatar.url)}
             className="absolute max-w-none"
@@ -123,12 +114,12 @@ export const Avatar = memo(function Avatar({
     return (
       <img
         src={avatar.url}
-        alt={`${label}（${expressionLabel(expression)}）`}
+        alt={dict.expressionPicker.avatarAlt(label, expressionLabel(expression))}
         width={size}
         height={size}
         draggable={false}
         onError={() => setFailedSrc(avatar.url)}
-        className="block shrink-0 rounded-[32%] object-cover shadow-sm ring-1 ring-[var(--border)]"
+        className="block shrink-0 rounded-[var(--avatar-radius)] object-cover shadow-sm ring-1 ring-[var(--border)]"
         style={{ width: size, height: size, backgroundColor: initialBg(label) }}
       />
     );
@@ -137,13 +128,13 @@ export const Avatar = memo(function Avatar({
   return (
     <span
       aria-hidden
-      className="flex shrink-0 items-center justify-center rounded-[32%] font-bold shadow-sm ring-1 ring-[var(--border)]"
+      className="flex shrink-0 items-center justify-center rounded-[var(--avatar-radius)] font-bold shadow-sm ring-1 ring-[var(--border)]"
       style={{
         width: size,
         height: size,
-        fontSize: Math.round(size * 0.45),
+        fontSize: Math.round(size * appearance.avatar.initialFontScale),
         backgroundColor: initialBg(label),
-        color: "#4a3220",
+        color: appearance.avatar.initialText,
       }}
     >
       {label.slice(0, 1)}
@@ -155,7 +146,7 @@ export function ExpressionPicker({
   label,
   value,
   onPick,
-  avatarSize = 60,
+  avatarSize = appearance.avatar.pickerSize,
   avatar,
 }: {
   label: string;
@@ -167,7 +158,7 @@ export function ExpressionPicker({
   return (
     <div
       role="group"
-      aria-label="表情を選ぶ"
+      aria-label={dict.expressionPicker.groupLabel}
       className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[var(--surface)] p-2.5 shadow"
     >
       {EXPRESSIONS.map((e) => (
@@ -175,7 +166,7 @@ export function ExpressionPicker({
           key={e.key}
           type="button"
           aria-pressed={value === e.key}
-          aria-label={`表情を「${e.label}」にする`}
+          aria-label={dict.expressionPicker.choose(e.label)}
           onClick={() => onPick(e.key)}
           className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 ${
             value === e.key
