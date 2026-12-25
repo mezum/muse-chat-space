@@ -385,6 +385,11 @@ export const partnerActivities = sqliteTable(
     // SHA-256 of the task token for this reaction assignment, for the
     // same viewer-less background task reason as avatar_requests.
     taskTokenHash: text("task_token_hash"),
+    // Partner-to-partner conversation chain: the human message that
+    // started it and how many partner hops deep this assignment is.
+    // Depth bounds the chain so partners never accelerate each other.
+    originMessageId: integer("origin_message_id"),
+    chainDepth: integer("chain_depth").notNull().default(0),
   },
   (table) => [
     uniqueIndex("partner_activities_unique").on(table.accountKey, table.messageId),

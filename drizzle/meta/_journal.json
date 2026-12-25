@@ -29,6 +29,13 @@
       "when": 1798173041628,
       "tag": "0004_partner_name_pending",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798174200000,
+      "tag": "0005_partner_chain",
+      "breakpoints": true
     }
   ]
 }

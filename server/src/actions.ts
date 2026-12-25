@@ -20,7 +20,7 @@
 // pair's partner, for that assignment's actions.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 import {
@@ -189,6 +189,13 @@ interface Identity extends Caller {
   // Set when identity came from an assignment task token rather than
   // a verified viewer; limits which actions the caller may use.
   taskScope: "avatar" | "reaction" | null;
+  // The reaction assignment this identity came from, when token-based:
+  // which message it answers, the chain origin, and its depth.
+  reactionActivity: {
+    messageId: number;
+    originMessageId: number | null;
+    chainDepth: number;
+  } | null;
 }
 
 const GENERIC_KEYS = new Set(["guest", "local-other", "share-guest"]);
@@ -462,7 +469,11 @@ async function issueAvatarTaskToken(ctx: Ctx, request: AvatarRequestRow): Promis
 async function taskTokenCaller(
   ctx: Ctx,
   token: string,
-): Promise<{ caller: Caller; scope: TaskScope } | null> {
+): Promise<{
+  caller: Caller;
+  scope: TaskScope;
+  reactionActivity: Identity["reactionActivity"];
+} | null> {
   const hash = await hashTaskToken(token);
   const db = ctx.db<typeof schema>();
   const [avatarRequest] = await db
@@ -493,14 +504,22 @@ async function taskTokenCaller(
       (avatarRequest.completedAt !== null &&
         now - avatarRequest.completedAt.getTime() < 2 * 60 * 60 * 1000))
   ) {
-    return { caller: makeCaller(avatarRequest.accountKey), scope: "avatar" };
+    return { caller: makeCaller(avatarRequest.accountKey), scope: "avatar", reactionActivity: null };
   }
   const [activity] = await db
     .select()
     .from(schema.partnerActivities)
     .where(eq(schema.partnerActivities.taskTokenHash, hash));
   if (activity && now - activity.expiresAt.getTime() < 30 * 60 * 1000) {
-    return { caller: makeCaller(activity.accountKey), scope: "reaction" };
+    return {
+      caller: makeCaller(activity.accountKey),
+      scope: "reaction",
+      reactionActivity: {
+        messageId: activity.messageId,
+        originMessageId: activity.originMessageId,
+        chainDepth: activity.chainDepth,
+      },
+    };
   }
   return null;
 }
@@ -511,6 +530,7 @@ async function resolveIdentity(
 ): Promise<Identity> {
   let me = caller(ctx);
   let taskScope: TaskScope | null = null;
+  let reactionActivity: Identity["reactionActivity"] = null;
   // A verified viewer always wins; the token only speaks for the
   // viewer-less background task it was issued to.
   if (!me.accountKey && options.taskToken) {
@@ -518,6 +538,7 @@ async function resolveIdentity(
     if (resolved) {
       me = resolved.caller;
       taskScope = resolved.scope;
+      reactionActivity = resolved.reactionActivity;
     }
   }
   let profile: ProfileData | null = null;
@@ -551,6 +572,7 @@ async function resolveIdentity(
     canManageProfile,
     needsSetup: canManageProfile && profile !== null && !profile.exists,
     taskScope,
+    reactionActivity,
   };
 }
 
@@ -1162,6 +1184,13 @@ const PARTNER_ACTIVITY_TTL_MS = 5 * 60 * 1000;
 // no extra inference; the invited partner may still decline.
 const PARTNER_RANDOM_REACTION_PROBABILITY = 0.2;
 
+// Partner-to-partner chain: after a partner posts in reaction to a
+// message, another partner may be invited to continue the
+// conversation, with a probability that decays by depth and a hard
+// depth cap, so the exchange winds down instead of accelerating.
+// Index is the posting partner's chain depth.
+const PARTNER_CHAIN_PROBABILITIES = [0.4, 0.2, 0.1];
+
 // Triage one new human message and dispatch whatever it needs, in a
 // single background task for the owner's partner:
 // - partner reactions: a partner who was named in the body, or whom
@@ -1312,10 +1341,12 @@ async function triageAndDispatch(
           messageId: message.id,
           expiresAt,
           taskTokenHash,
+          originMessageId: message.id,
+          chainDepth: 0,
         })
         .onConflictDoUpdate({
           target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-          set: { updatedAt: now, expiresAt, taskTokenHash },
+          set: { updatedAt: now, expiresAt, taskTokenHash, originMessageId: message.id, chainDepth: 0 },
         });
     }
     ctx.invalidateQueries();
@@ -1389,6 +1420,145 @@ async function clearPartnerActivities(ctx: Ctx, accountKey: string): Promise<voi
   await db
     .delete(schema.partnerActivities)
     .where(eq(schema.partnerActivities.accountKey, accountKey));
+}
+
+// After a partner posts in reaction to a message: mark the origin
+// message and every chain message up to the one they answered as seen
+// under the partner's own name (they plainly read them to reply), then
+// maybe invite one other partner to continue the conversation. The
+// invitation probability decays with chain depth and stops at the
+// cap, so partners wind down instead of accelerating each other.
+// Failures here never fail the post itself.
+async function afterPartnerPost(
+  ctx: Ctx,
+  me: Identity,
+  posted: { id: number; body: string },
+): Promise<string[]> {
+  if (!me.accountKey) return [];
+  const db = ctx.db<typeof schema>();
+  let activity = me.reactionActivity;
+  if (!activity) {
+    const [row] = await db
+      .select()
+      .from(schema.partnerActivities)
+      .where(eq(schema.partnerActivities.accountKey, me.accountKey))
+      .orderBy(desc(schema.partnerActivities.id));
+    if (row) {
+      activity = {
+        messageId: row.messageId,
+        originMessageId: row.originMessageId,
+        chainDepth: row.chainDepth,
+      };
+    }
+  }
+  await clearPartnerActivities(ctx, me.accountKey);
+  if (!activity) return [];
+  const originId = activity.originMessageId ?? activity.messageId;
+  try {
+    const chainMessages = await db
+      .select({ id: schema.messages.id })
+      .from(schema.messages)
+      .where(
+        and(
+          gte(schema.messages.id, originId),
+          lte(schema.messages.id, activity.messageId),
+          ne(schema.messages.authorKey, me.key),
+        ),
+      );
+    if (chainMessages.length > 0) {
+      await db
+        .insert(schema.reactions)
+        .values(
+          chainMessages.map((m) => ({
+            messageId: m.id,
+            reactorKey: me.key,
+            reactorLabel: me.label,
+            kind: "seen" as const,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+  } catch {
+    // Seen marks are cosmetic; never fail the post over them.
+  }
+  const probability = PARTNER_CHAIN_PROBABILITIES[activity.chainDepth];
+  if (probability === undefined || Math.random() >= probability) return [];
+  try {
+    const profiles = await loadProfiles(ctx);
+    const typing = await db
+      .select({ accountKey: schema.partnerActivities.accountKey })
+      .from(schema.partnerActivities)
+      .where(gt(schema.partnerActivities.expiresAt, new Date()));
+    const typingKeys = new Set(typing.map((t) => t.accountKey));
+    const pool = profiles.filter(
+      (profile) =>
+        profile.partnerCanSpeak &&
+        !profile.partnerNameProvisional &&
+        profile.accountKey !== me.accountKey &&
+        !typingKeys.has(profile.accountKey),
+    );
+    if (pool.length === 0) return [];
+    const picked = pool[Math.floor(Math.random() * pool.length)];
+    const ownerProfile = profiles.find((profile) => profile.accountKey === "owner");
+    const token = newTaskToken();
+    const taskTokenHash = await hashTaskToken(token);
+    const now = new Date();
+    await db
+      .insert(schema.partnerActivities)
+      .values({
+        accountKey: picked.accountKey,
+        messageId: posted.id,
+        expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
+        taskTokenHash,
+        originMessageId: originId,
+        chainDepth: activity.chainDepth + 1,
+      })
+      .onConflictDoUpdate({
+        target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
+        set: {
+          updatedAt: now,
+          expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
+          taskTokenHash,
+          originMessageId: originId,
+          chainDepth: activity.chainDepth + 1,
+        },
+      });
+    const task = messageDispatchTask({
+      ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
+      ownerPartnerName: ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
+      authorLabel: me.label,
+      body: posted.body,
+      messageId: posted.id,
+      reactions: [
+        {
+          isOwner: picked.accountKey === "owner",
+          displayName: picked.displayName,
+          systemName: picked.systemName,
+          partnerName: picked.partnerName,
+          taskToken: token,
+          casual: true,
+        },
+      ],
+      notice: null,
+    });
+    const result = await ctx.agent.spawnTask(task, {
+      dedupeKey: `message-board-partner-chain-${posted.id}`,
+    });
+    if (!result.ok) {
+      await db
+        .delete(schema.partnerActivities)
+        .where(
+          and(
+            eq(schema.partnerActivities.accountKey, picked.accountKey),
+            eq(schema.partnerActivities.messageId, posted.id),
+          ),
+        );
+      return [];
+    }
+    return [picked.partnerName];
+  } catch {
+    return [];
+  }
 }
 
 // --- Stickers -------------------------------------------------------------
@@ -2062,10 +2232,12 @@ export const Actions = {
       ctx.invalidateQueries();
       if (me.isAgent) {
         // A partner posting is the reaction itself: clear their typing
-        // line, and never wake other partners from a partner post.
-        if (me.accountKey) await clearPartnerActivities(ctx, me.accountKey);
+        // line, mark the origin and chain messages seen under the
+        // partner's name, and maybe invite one other partner to
+        // continue (decaying probability, capped depth).
+        const reacting = await afterPartnerPost(ctx, me, inserted);
         ctx.invalidateQueries();
-        return { id: inserted.id, notified: false, reacting: [] };
+        return { id: inserted.id, notified: false, reacting };
       }
       const { notified, reacting } = await triageAndDispatch(ctx, {
         id: inserted.id,
