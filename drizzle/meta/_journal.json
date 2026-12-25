@@ -15,6 +15,13 @@
       "when": 1798169071443,
       "tag": "0002_partner_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798171799905,
+      "tag": "0003_task_tokens",
+      "breakpoints": true
     }
   ]
 }

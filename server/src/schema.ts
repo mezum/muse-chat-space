@@ -301,6 +301,15 @@ export const avatarRequests = sqliteTable(
     // start" from "generating, nothing uploaded yet" in the status line.
     dispatchedAt: integer("dispatched_at", { mode: "timestamp_ms" }),
     acknowledgedAt: integer("acknowledged_at", { mode: "timestamp_ms" }),
+    // SHA-256 of the task token handed to the partner with the
+    // assignment. A background task started from the page runs with
+    // no verified viewer, so its action calls would be rejected as a
+    // non-member; the token in the task text is what proves the
+    // caller is this pair's partner working on this request. The
+    // previous hash stays valid so a re-dispatch does not strand a
+    // task that is already running with the older token.
+    taskTokenHash: text("task_token_hash"),
+    prevTaskTokenHash: text("prev_task_token_hash"),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .$defaultFn(() => new Date()),
@@ -368,6 +377,9 @@ export const partnerActivities = sqliteTable(
       .notNull()
       .$defaultFn(() => new Date()),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    // SHA-256 of the task token for this reaction assignment, for the
+    // same viewer-less background task reason as avatar_requests.
+    taskTokenHash: text("task_token_hash"),
   },
   (table) => [
     uniqueIndex("partner_activities_unique").on(table.accountKey, table.messageId),

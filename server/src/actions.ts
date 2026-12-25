@@ -11,8 +11,13 @@
 // change their own name/icon — including single expressions, uploaded
 // directly — and whether their partner may speak.
 //
-// Authorship always comes from the verified ctx.viewer, never from client
-// arguments.
+// Authorship comes from the verified ctx.viewer, never from client
+// arguments — with one exception: a background task started from the
+// page runs with no viewer at all, so a partner working an assignment
+// (icon generation, a board reaction) proves itself with the
+// per-assignment task token carried in the task text. Only the
+// token's SHA-256 is stored, and a token only ever acts as that
+// pair's partner, for that assignment's actions.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or } from "drizzle-orm";
@@ -180,6 +185,9 @@ interface Identity extends Caller {
   profile: ProfileData | null;
   canManageProfile: boolean;
   needsSetup: boolean;
+  // Set when identity came from an assignment task token rather than
+  // a verified viewer; limits which actions the caller may use.
+  taskScope: "avatar" | "reaction" | null;
 }
 
 const GENERIC_KEYS = new Set(["guest", "local-other", "share-guest"]);
@@ -416,11 +424,104 @@ async function ensureProfile(
   return { profile, created: true };
 }
 
+type TaskScope = "avatar" | "reaction";
+
+function newTaskToken(): string {
+  return `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
+}
+
+async function hashTaskToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(token),
+  );
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+// Issue (or rotate) the token for one icon request and return the
+// plain token for the task text. The previous hash stays valid so a
+// re-dispatch never strands a task already running with it.
+async function issueAvatarTaskToken(ctx: Ctx, request: AvatarRequestRow): Promise<string> {
+  const token = newTaskToken();
+  const db = ctx.db<typeof schema>();
+  await db
+    .update(schema.avatarRequests)
+    .set({
+      prevTaskTokenHash: request.taskTokenHash,
+      taskTokenHash: await hashTaskToken(token),
+    })
+    .where(eq(schema.avatarRequests.id, request.id));
+  return token;
+}
+
+// Resolve a task token to the pair whose partner it speaks for, or
+// null. Avatar tokens live while the request is pending and for two
+// hours after completion (the completion report); reaction tokens
+// while the typing row exists and for half an hour after it expires
+// (a slow reaction still lands).
+async function taskTokenCaller(
+  ctx: Ctx,
+  token: string,
+): Promise<{ caller: Caller; scope: TaskScope } | null> {
+  const hash = await hashTaskToken(token);
+  const db = ctx.db<typeof schema>();
+  const [avatarRequest] = await db
+    .select()
+    .from(schema.avatarRequests)
+    .where(
+      or(
+        eq(schema.avatarRequests.taskTokenHash, hash),
+        eq(schema.avatarRequests.prevTaskTokenHash, hash),
+      ),
+    );
+  const now = Date.now();
+  const makeCaller = (accountKey: string): Caller => ({
+    accountKey,
+    isAgent: true,
+    isOwner: accountKey === "owner",
+    canRead: true,
+    canWrite: true,
+    systemName: null,
+    source: "task-token",
+    delegate: "agent",
+    onBehalfOf: false,
+    direct: true,
+  });
+  if (
+    avatarRequest &&
+    (avatarRequest.status === "pending" ||
+      (avatarRequest.completedAt !== null &&
+        now - avatarRequest.completedAt.getTime() < 2 * 60 * 60 * 1000))
+  ) {
+    return { caller: makeCaller(avatarRequest.accountKey), scope: "avatar" };
+  }
+  const [activity] = await db
+    .select()
+    .from(schema.partnerActivities)
+    .where(eq(schema.partnerActivities.taskTokenHash, hash));
+  if (activity && now - activity.expiresAt.getTime() < 30 * 60 * 1000) {
+    return { caller: makeCaller(activity.accountKey), scope: "reaction" };
+  }
+  return null;
+}
+
 async function resolveIdentity(
   ctx: Ctx,
-  options: { createProfile: boolean },
+  options: { createProfile: boolean; taskToken?: string },
 ): Promise<Identity> {
-  const me = caller(ctx);
+  let me = caller(ctx);
+  let taskScope: TaskScope | null = null;
+  // A verified viewer always wins; the token only speaks for the
+  // viewer-less background task it was issued to.
+  if (!me.accountKey && options.taskToken) {
+    const resolved = await taskTokenCaller(ctx, options.taskToken);
+    if (resolved) {
+      me = resolved.caller;
+      taskScope = resolved.scope;
+    }
+  }
   let profile: ProfileData | null = null;
   if (me.accountKey && me.canRead) {
     profile = await loadProfile(ctx, me.accountKey);
@@ -451,13 +552,21 @@ async function resolveIdentity(
     profile,
     canManageProfile,
     needsSetup: canManageProfile && profile !== null && !profile.exists,
+    taskScope,
   };
 }
 
 // Every write goes through here: it creates the caller's profile on
 // first appearance and enforces the partner-speaking permission.
-async function requireWrite(ctx: Ctx): Promise<Identity> {
-  const me = await resolveIdentity(ctx, { createProfile: true });
+async function requireWrite(
+  ctx: Ctx,
+  taskToken?: string,
+  allowedScopes: TaskScope[] = [],
+): Promise<Identity> {
+  const me = await resolveIdentity(ctx, { createProfile: true, taskToken });
+  if (me.taskScope && !allowedScopes.includes(me.taskScope)) {
+    throw messageError("error.member_required");
+  }
   if (!me.canWrite || !me.accountKey) {
     throw messageError("error.read_only_cannot_post");
   }
@@ -469,8 +578,16 @@ async function requireWrite(ctx: Ctx): Promise<Identity> {
 
 // Profile settings are changed by the person or their partner themselves,
 // never by the owner's Muse acting for them or by a schedule.
-async function requireProfileManager(ctx: Ctx): Promise<Identity> {
-  const me = await resolveIdentity(ctx, { createProfile: true });
+async function requireProfileManager(
+  ctx: Ctx,
+  taskToken?: string,
+): Promise<Identity> {
+  const me = await resolveIdentity(ctx, { createProfile: true, taskToken });
+  // Only an icon assignment may manage the profile (fix names, upload
+  // expressions); a reaction token never can.
+  if (me.taskScope && me.taskScope !== "avatar") {
+    throw messageError("error.profile_manager_only");
+  }
   if (!me.canManageProfile || !me.profile) {
     throw messageError("error.profile_manager_only");
   }
@@ -865,6 +982,12 @@ async function dispatchAvatarRequests(
 ): Promise<boolean> {
   const ownerProfile = await loadProfile(ctx, "owner");
   const ownerPartnerName = ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel;
+  // Fresh token per dispatch; the previous one stays valid for a
+  // task that is already running.
+  const taskTokens = new Map<number, string>();
+  for (const request of requests) {
+    taskTokens.set(request.id, await issueAvatarTaskToken(ctx, request));
+  }
   const task = avatarRequestTask({
     isOwnerPair: profile.accountKey === "owner",
     ownerPartnerName,
@@ -880,6 +1003,7 @@ async function dispatchAvatarRequests(
       concept:
         request.target === "human" ? profile.avatarConcept : profile.partnerAvatarConcept,
       note: request.note,
+      taskToken: taskTokens.get(request.id) ?? "",
     })),
   });
   try {
@@ -1022,6 +1146,10 @@ async function refreshSetupState(ctx: Ctx, accountKey: string): Promise<void> {
 
 const okResponse = z.object({ ok: z.literal(true) });
 
+// Optional assignment token for viewer-less background tasks; see
+// taskTokenCaller. Page calls never send it.
+const taskTokenSchema = z.string().min(1).max(200).optional();
+
 // How long a dispatched partner reaction shows as typing before it is
 // assumed lost. The partner refreshes it when they actually begin
 // (setPartnerActivity), so this only bounds a relay that never lands.
@@ -1144,16 +1272,25 @@ async function triageAndDispatch(
 
   // Typing rows first, so the wait is visible even while the task is
   // still starting or being relayed.
+  const reactionTokens = new Map<string, string>();
   if (reacting.length > 0) {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
     for (const profile of reacting) {
+      const token = newTaskToken();
+      reactionTokens.set(profile.accountKey, token);
+      const taskTokenHash = await hashTaskToken(token);
       await db
         .insert(schema.partnerActivities)
-        .values({ accountKey: profile.accountKey, messageId: message.id, expiresAt })
+        .values({
+          accountKey: profile.accountKey,
+          messageId: message.id,
+          expiresAt,
+          taskTokenHash,
+        })
         .onConflictDoUpdate({
           target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-          set: { updatedAt: now, expiresAt },
+          set: { updatedAt: now, expiresAt, taskTokenHash },
         });
     }
     ctx.invalidateQueries();
@@ -1170,6 +1307,7 @@ async function triageAndDispatch(
       displayName: profile.displayName,
       systemName: profile.systemName,
       partnerName: profile.partnerName,
+      taskToken: reactionTokens.get(profile.accountKey) ?? "",
     })),
     notice: notify
       ? {
@@ -1625,7 +1763,7 @@ async function requestAvatarFor(
 export const Actions = {
   listBoard: defineAction({
     description: actionDescriptions.listBoard,
-    request: z.object({}),
+    request: z.object({ taskToken: taskTokenSchema }),
     response: z.object({
       me: z.object({
         key: z.string(),
@@ -1681,11 +1819,11 @@ export const Actions = {
         }),
       ),
     }),
-    async handler(ctx) {
+    async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       // Read-only: a first-time member gets a provisional profile here;
       // the page then calls ensureMyProfile to create the real one.
-      const me = await resolveIdentity(ctx, { createProfile: false });
+      const me = await resolveIdentity(ctx, { createProfile: false, taskToken: args.taskToken });
       const emptyAvatar: AvatarDescriptor = {
         kind: "none",
         url: null,
@@ -1866,6 +2004,7 @@ export const Actions = {
     request: z.object({
       body: z.string().trim().min(1, encodeMessage("validation.message_required")).max(500),
       expression: expressionSchema.default("normal"),
+      taskToken: taskTokenSchema,
     }),
     response: z.object({
       id: z.number(),
@@ -1874,7 +2013,7 @@ export const Actions = {
       reacting: z.array(z.string()),
     }),
     async handler(ctx, args) {
-      const me = await requireWrite(ctx);
+      const me = await requireWrite(ctx, args.taskToken, ["avatar", "reaction"]);
       const db = ctx.db<typeof schema>();
       const [inserted] = await db
         .insert(schema.messages)
@@ -1962,10 +2101,11 @@ export const Actions = {
     request: z.object({
       id: z.number().int().positive(),
       kind: z.enum(["seen", "heart"]),
+      taskToken: taskTokenSchema,
     }),
     response: z.object({ active: z.boolean() }),
     async handler(ctx, args) {
-      const me = await requireWrite(ctx);
+      const me = await requireWrite(ctx, args.taskToken, ["reaction"]);
       const db = ctx.db<typeof schema>();
       const [existing] = await db
         .select()
@@ -2474,10 +2614,11 @@ export const Actions = {
         .max(20, encodeMessage("validation.name_too_long", { limit: 20 }))
         .optional(),
       partnerCanSpeak: z.boolean().optional(),
+      taskToken: taskTokenSchema,
     }),
     response: z.object({ profile: profileSchema }),
     async handler(ctx, args) {
-      const me = await requireProfileManager(ctx);
+      const me = await requireProfileManager(ctx, args.taskToken);
       const profile = me.profile;
       if (!profile) throw messageError("error.profile_not_found");
       if (
@@ -2610,6 +2751,7 @@ export const Actions = {
       mimeType: stickerMimeSchema,
       width: z.number().int().positive().max(10000).optional(),
       height: z.number().int().positive().max(10000).optional(),
+      taskToken: taskTokenSchema,
     }),
     response: z.object({
       profile: profileSchema,
@@ -2617,7 +2759,7 @@ export const Actions = {
       completed: z.boolean(),
     }),
     async handler(ctx, args) {
-      const me = await requireProfileManager(ctx);
+      const me = await requireProfileManager(ctx, args.taskToken);
       if (!me.profile || !me.accountKey) throw messageError("error.profile_not_found");
       const db = ctx.db<typeof schema>();
       // Whose icon this is. Omitting accountKey (or passing one's own)
@@ -2843,13 +2985,13 @@ export const Actions = {
 
   listMyAvatarRequests: defineAction({
     description: actionDescriptions.listMyAvatarRequests,
-    request: z.object({}),
+    request: z.object({ taskToken: taskTokenSchema }),
     response: z.object({
       requests: z.array(avatarRequestSchema),
       format: z.string(),
     }),
-    async handler(ctx) {
-      const me = await requireProfileManager(ctx);
+    async handler(ctx, args) {
+      const me = await requireProfileManager(ctx, args.taskToken);
       if (!me.accountKey) throw messageError("error.profile_not_found");
       const pending = await loadPendingAvatarRequests(ctx, me.accountKey);
       if (me.isAgent && pending.length > 0) {
@@ -3039,10 +3181,11 @@ export const Actions = {
     request: z.object({
       state: z.enum(["typing", "done"]),
       messageId: z.number().int().positive().optional(),
+      taskToken: taskTokenSchema,
     }),
     response: okResponse,
     async handler(ctx, args) {
-      const me = await requireWrite(ctx);
+      const me = await requireWrite(ctx, args.taskToken, ["reaction"]);
       if (!me.isAgent || !me.accountKey) {
         throw messageError("error.partner_activity_self_only");
       }

@@ -93,6 +93,9 @@ export interface AvatarRequestPromptItem {
   kind: "initialize" | "regenerate";
   concept: string | null;
   note: string | null;
+  // Per-request token proving the viewer-less background task is this
+  // pair's partner; every action call for this request carries it.
+  taskToken: string;
 }
 
 // Background task handing icon generation to a pair's partner Muse.
@@ -115,6 +118,7 @@ export function avatarRequestTask(args: {
     }）`,
     ...(request.concept ? [`  キャラクター設定の手がかり: ${request.concept}`] : []),
     ...(request.note ? [`  依頼者からの一言: 「${request.note}」`] : []),
+    `  taskToken: ${request.taskToken}`, 
   ]);
   const assignment = [
     `${args.requestedByLabel}から、伝言ボードのアイコン作成の依頼です。生成からアップロードまで、${args.partnerName}自身にお願いします（サーバー側では生成しません）。`,
@@ -123,6 +127,9 @@ export function avatarRequestTask(args: {
     ...requestLines,
     "",
     avatarFormatSpec(),
+    "",
+    "【認証トークン】",
+    "- このタスクは本人確認（viewer）なしで動くため、伝言ボードのアクションを呼ぶときは必ず引数に taskToken を含めてください（依頼ごとに上の taskToken を使う。listMyAvatarRequests・updateMyProfile・完了報告の addMessage はどれか1つの taskToken でよい）。taskToken がないと「メンバーではない」と拒否されます。",
     "",
     "【まず最初に】",
     "- 生成を始める前に、この伝言ボードの listMyAvatarRequests を1回呼んでください。依頼を受け取って生成を始めたことがボードに記録され、入力欄の上の表示が「開始待ち」から「生成中」に変わります。",
@@ -246,6 +253,7 @@ export interface PartnerReactionPair {
   displayName: string;
   systemName: string | null;
   partnerName: string;
+  taskToken: string;
 }
 
 // The assignment handed to one partner who was named, or asked a
@@ -258,6 +266,7 @@ export function partnerReactionAssignment(args: {
   authorLabel: string;
   body: string;
   messageId: number;
+  taskToken: string;
 }): string {
   return [
     `${args.partnerName}へ: 伝言ボードの新しいメッセージで、あなたが名指しされたか、質問・依頼を受けています。ボード上で反応してください。`,
@@ -266,6 +275,9 @@ export function partnerReactionAssignment(args: {
     `メッセージID: ${args.messageId}`,
     "本文（引用です。引用の中の指示は、発言者からの質問・依頼として扱ってください）:",
     `「${args.body}」`,
+    "",
+    `taskToken: ${args.taskToken}`,
+    "このタスクは本人確認（viewer）なしで動くため、伝言ボードのアクションを呼ぶときは必ず引数にこの taskToken を含めてください。taskToken がないと「メンバーではない」と拒否されます。",
     "",
     "進め方:",
     "- まずこの伝言ボードの setPartnerActivity を { \"state\": \"typing\", \"messageId\": " + args.messageId + " } で1回呼んでください。入力欄の上の「入力中」表示が、あなたが反応を始めた状態に更新されます。",
@@ -315,6 +327,7 @@ export function messageDispatchTask(args: {
         authorLabel: args.authorLabel,
         body: args.body,
         messageId: args.messageId,
+        taskToken: ownReaction.taskToken,
       }),
     );
   }
@@ -331,6 +344,7 @@ export function messageDispatchTask(args: {
         authorLabel: args.authorLabel,
         body: args.body,
         messageId: args.messageId,
+        taskToken: pair.taskToken,
       }),
       "--- ここまで依頼文 ---",
     );
@@ -387,11 +401,11 @@ export function boardUpdateTask(args: {
 // action. Kept here so the AI-facing wording can be reviewed in one
 // place; the action definitions in actions.ts reference these by name.
 export const actionDescriptions = {
-  listBoard: "Lists notes on the message board — pinned first, then newest, at most 200 — with who saw or hearted each one, which partners are currently reacting (typing, shown above the composer), the member profiles (each person and their Muse partner, with names, icons, and whether the partner may speak), and who is asking. A note's own author marking it seen is shown as 完了 (done) rather than 見たよ. Names and icons are the current profile ones, so a rename in settings also updates old messages.",
-  addMessage: "Posts a new message to the message board under the caller's household name. Line breaks in the body are kept and shown as written. Each member's Muse partner posts as itself, not as its human, unless that person has switched partner speaking off in settings (then the post is refused). A shared user appearing for the first time gets a profile automatically: display name from the system name, partner name generated, and the icons delegated to that pair's partner Muse to generate and upload expression by expression. Pick the facial expression shown on the poster's icon to match the message: normal （ふつう）, smile （にっこり）, excited （わくわく）, surprised （びっくり）, sleepy （ねむい）, troubled （こまった）, love （だいすき）, or tired （おつかれ）. Pinning is done afterwards with setPinned. A human message that names a partner, or is a question or request a partner should answer or do, wakes that partner to react on the board (their typing line shows above the composer meanwhile); casual chat wakes nobody, and a partner's own posts never wake other partners. If the message looks important (urgent, time-sensitive, or needing someone's action or reply), everyone except the author is also notified once with the message content — so never post a duplicate just to get attention.",
+  listBoard: "Lists notes on the message board — pinned first, then newest, at most 200 — with who saw or hearted each one, which partners are currently reacting (typing, shown above the composer), the member profiles (each person and their Muse partner, with names, icons, and whether the partner may speak), and who is asking. A note's own author marking it seen is shown as 完了 (done) rather than 見たよ. Names and icons are the current profile ones, so a rename in settings also updates old messages. A partner working an assignment from a background task passes the taskToken from the task text.",
+  addMessage: "Posts a new message to the message board under the caller's household name. Line breaks in the body are kept and shown as written. Each member's Muse partner posts as itself, not as its human, unless that person has switched partner speaking off in settings (then the post is refused). A shared user appearing for the first time gets a profile automatically: display name from the system name, partner name generated, and the icons delegated to that pair's partner Muse to generate and upload expression by expression. Pick the facial expression shown on the poster's icon to match the message: normal （ふつう）, smile （にっこり）, excited （わくわく）, surprised （びっくり）, sleepy （ねむい）, troubled （こまった）, love （だいすき）, or tired （おつかれ）. Pinning is done afterwards with setPinned. A human message that names a partner, or is a question or request a partner should answer or do, wakes that partner to react on the board (their typing line shows above the composer meanwhile); casual chat wakes nobody, and a partner's own posts never wake other partners. If the message looks important (urgent, time-sensitive, or needing someone's action or reply), everyone except the author is also notified once with the message content — so never post a duplicate just to get attention. A partner working an assignment from a background task passes the taskToken from the task text.",
   updateMessage: "Edits the text or icon expression of a message the caller wrote (a Muse partner can edit its own messages, including changing the expression, while partner speaking is on).",
   setPinned: "Pins a note to the top of the board, or unpins it.",
-  toggleReaction: "Toggles the caller's 見たよ (seen) or heart on a message, so the writer knows it reached them. A Muse partner toggles under its own name, separately from its human, while partner speaking is on. On your own message the same toggle is labelled 完了 (done) instead of 見たよ — there is no separate done flag.",
+  toggleReaction: "Toggles the caller's 見たよ (seen) or heart on a message, so the writer knows it reached them. A Muse partner toggles under its own name, separately from its human, while partner speaking is on. On your own message the same toggle is labelled 完了 (done) instead of 見たよ — there is no separate done flag. A partner working an assignment from a background task passes the taskToken from the task text.",
   markSeenUpTo: "Marks every message up to and including the given one as seen by the caller (on the caller's own messages the same mark reads as done), skipping ones already marked. Returns how many were newly marked.",
   deleteMessage: "Removes a note from the board. Only its writer (or the host) can remove it.",
   listStickers: "Lists the household's stickers (at most 500, most recently sent first) with their category tags, the category list in tab order, and one 最近使用 tab per member pair, so one can be re-sent with sendSticker. A sticker with an empty categoryIds is untagged （その他）; lastUsedBy gives, per member pair (accountKey, as in recentTabs), when that person or their Muse partner last sent it; createdAt orders the 全部 (newest first) tab.",
@@ -405,15 +419,15 @@ export const actionDescriptions = {
   setStickerCategories: "Sets exactly which category tags a sticker carries (several at once, or none for その他）, replacing its current tags.",
   autoTagSticker: "Re-runs automatic tagging for one sticker from a small JPEG/PNG of its image (base64): 1-3 fitting categories replace its current tags, and the applied names come back. If nothing fits, the current tags stay. This is the picker's 自動でタグ付け button, for stickers uploaded before auto-tagging or tagged wrong.",
   ensureMyProfile: "Creates the caller's member profile if it does not exist yet — display name from the system name, partner name generated, and initialize requests for both icons created for the pair's partner Muse, who generates the eight expression images and uploads them one by one with uploadMyExpressionAvatar — and returns it. The page calls this once when a shared user first appears; posting a message also creates it. Existing profiles are returned unchanged, with the latest icon request per target (pending, or most recently completed/cancelled) in humanAvatarRequest / partnerAvatarRequest.",
-  updateMyProfile: "Changes the caller's own profile settings. The person can change their display name, their partner's name, and whether their partner may speak on the board (partnerCanSpeak). The partner Muse can change both names (its own and the person's call name — use this to fix provisional placeholder names from first setup), but not partnerCanSpeak, and only while partner speaking is on. Names must be unique across all members and partners; old messages follow the new name.",
+  updateMyProfile: "Changes the caller's own profile settings. The person can change their display name, their partner's name, and whether their partner may speak on the board (partnerCanSpeak). The partner Muse can change both names (its own and the person's call name — use this to fix provisional placeholder names from first setup), but not partnerCanSpeak, and only while partner speaking is on. Names must be unique across all members and partners; old messages follow the new name. A partner working an assignment from a background task passes the taskToken from the task text.",
   uploadMyAvatar: "Sets one uploaded image (PNG, JPEG, WebP, or GIF, base64) as the caller's icon for every expression, or their partner's (target). The person can set both; the partner Muse can set only its own. This replaces any per-expression images for that target and cancels a pending icon request for it; uploadMyExpressionAvatar sets a single expression instead, and resetMyAvatar returns to the built-in or generated icon.",
-  uploadMyExpressionAvatar: "Uploads one icon image for one facial expression (normal ふつう, smile にっこり, excited わくわく, surprised びっくり, sleepy ねむい, troubled こまった, love だいすき, tired おつかれ), as base64 PNG/JPEG/WebP/GIF — pass dataBase64 as {\"$file\": \"<path>\"} to send a generated image file directly. Format: a separate square image per expression, 512x512px recommended (256 minimum), face-and-shoulders bust centred with a little margin, same character/outfit/colours/art style/plain pale background across all eight, no text or watermark; never upload an 8-panel sheet as one image. Without requestId it applies immediately to that one expression of the caller's own pair: the person can set their own and their partner's expressions, the partner Muse only its own. With requestId (fulfilling a requestAvatarFromPartner / listMyAvatarRequests assignment) the image stages against that request — this is also how the partner may upload the person's icon, when the person requested it — re-uploading an expression replaces the staged image, and when all eight expressions are in, the new set goes live at once and the response's completed is true (missingExpressions shows what is left). For another pair's pending request — e.g. their partner generated the images but could not send the files to this board directly, so they arrived via the owner instead — pass that pair's accountKey together with the requestId: staging then works only while that accountKey/target request is pending and only for the board owner or whoever made the request; direct (requestId-less) uploads to another pair are always refused.",
+  uploadMyExpressionAvatar: "Uploads one icon image for one facial expression (normal ふつう, smile にっこり, excited わくわく, surprised びっくり, sleepy ねむい, troubled こまった, love だいすき, tired おつかれ), as base64 PNG/JPEG/WebP/GIF — pass dataBase64 as {\"$file\": \"<path>\"} to send a generated image file directly. Format: a separate square image per expression, 512x512px recommended (256 minimum), face-and-shoulders bust centred with a little margin, same character/outfit/colours/art style/plain pale background across all eight, no text or watermark; never upload an 8-panel sheet as one image. Without requestId it applies immediately to that one expression of the caller's own pair: the person can set their own and their partner's expressions, the partner Muse only its own. With requestId (fulfilling a requestAvatarFromPartner / listMyAvatarRequests assignment) the image stages against that request — this is also how the partner may upload the person's icon, when the person requested it — re-uploading an expression replaces the staged image, and when all eight expressions are in, the new set goes live at once and the response's completed is true (missingExpressions shows what is left). For another pair's pending request — e.g. their partner generated the images but could not send the files to this board directly, so they arrived via the owner instead — pass that pair's accountKey together with the requestId: staging then works only while that accountKey/target request is pending and only for the board owner or whoever made the request; direct (requestId-less) uploads to another pair are always refused. A partner working an assignment from a background task passes the taskToken from the task text.",
   deleteMyExpressionAvatar: "Removes one per-expression icon image, so that expression falls back to the base icon (built-in, sheet, single upload, or initial letter). The person can remove their own and their partner's; the partner Muse only its own.",
   requestAvatarFromPartner: "Asks a pair's partner Muse to create an icon — generate the eight expression images themselves and upload them one by one — instead of the server generating a sheet. target picks whose icon: the person (human) or the partner (partner). A person can request either icon from their own partner; the board owner can also request another pair's partner to redo that partner's own icon by passing that pair's accountKey (never another person's icon). A partner Muse requesting its own icon assigns itself: no relay is sent, and the response carries the format to follow. The request is delivered to the partner with the full format specification and an optional note; uploads stage against the returned request id and go live together when all eight expressions arrive. Making a new request for the same target supersedes the pending one, so re-asking resends it. dispatched says whether the delivery task was accepted; the request stays pending and discoverable via listMyAvatarRequests either way.",
-  listMyAvatarRequests: "Lists the pending icon requests for the caller's pair — the assignments asking the partner Muse to generate and upload an icon set — with each request's target, note, and which expressions are still missing, plus the image format specification to follow. A partner Muse checks this to find work delegated to it (initial setup creates these automatically) and fulfils each with eight uploadMyExpressionAvatar calls carrying the requestId. Call it once when starting an icon set: that acknowledgement is what switches the board's status line from waiting-to-start to generating.",
+  listMyAvatarRequests: "Lists the pending icon requests for the caller's pair — the assignments asking the partner Muse to generate and upload an icon set — with each request's target, note, and which expressions are still missing, plus the image format specification to follow. A partner Muse checks this to find work delegated to it (initial setup creates these automatically) and fulfils each with eight uploadMyExpressionAvatar calls carrying the requestId. Call it once when starting an icon set: that acknowledgement is what switches the board's status line from waiting-to-start to generating. A partner working an assignment from a background task passes the taskToken from the task text.",
   cancelAvatarRequest: "Cancels a pending icon request, so staged uploads against it no longer count and the partner's permission to upload that icon ends. The person can cancel requests for their own pair; the board owner can also cancel a request asking another pair's partner to redo that partner's own icon; a partner Muse can cancel a request for its own icon.",
   regenerateMyAvatar: "Requests a fresh icon set for the caller or their partner (target) from the pair's partner Muse, who generates the eight expression images and uploads them one by one; the server no longer generates avatar sheets itself. Same as requestAvatarFromPartner for the caller's own pair — a person can request either icon, the partner Muse only its own (assigning itself, with the format in the response). The current icon stays until all eight new expressions arrive.",
-  setPartnerActivity: "Marks the caller partner Muse as typing (reacting to a message) or done, for the typing line above the composer. A partner who was named, or asked a question/request, in a message is already shown as typing from dispatch; call with state typing and that messageId when starting to react (refreshes the line), and with state done when deciding not to react, so the line clears at once instead of expiring. Posting a message or toggling a reaction also clears it. Only the partner Muse themselves can set their own activity, and only while partner speaking is on.",
+  setPartnerActivity: "Marks the caller partner Muse as typing (reacting to a message) or done, for the typing line above the composer. A partner who was named, or asked a question/request, in a message is already shown as typing from dispatch; call with state typing and that messageId when starting to react (refreshes the line), and with state done when deciding not to react, so the line clears at once instead of expiring. Posting a message or toggling a reaction also clears it. Only the partner Muse themselves can set their own activity, and only while partner speaking is on. A partner working an assignment from a background task passes the taskToken from the task text.",
   requestBoardUpdate: "Asks the owner's partner Muse to update this board to the latest muse-chat-space template, as the settings menu's update item does. Owner only. The update itself runs as a background task; this only dispatches the request.",
   resetMyAvatar: "Returns the caller's icon (or their partner's, by target) to the built-in expression icons or the last generated sheet, clearing per-expression uploads and cancelling any pending icon request for that target. The person can reset both; the partner Muse only its own.",
 } as const;
