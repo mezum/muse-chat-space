@@ -1217,8 +1217,9 @@ const PARTNER_CHAIN_PROBABILITIES = [0.4, 0.2, 0.1];
 // be notified or woken until their first visit creates one. The
 // notified_at / reaction_dispatched_at claims plus the task dedupe
 // key keep it to a single dispatch per message, and any failure here
-// never fails the post itself. Partner posts never come through here,
-// so partners cannot wake each other in a loop.
+// never fails the post itself. Partner posts never come through here;
+// afterPartnerPost handles their exact-name mentions and chain
+// invitations under the depth cap.
 async function triageAndDispatch(
   ctx: Ctx,
   message: { id: number; body: string; authorKey: string; authorLabel: string },
@@ -1457,21 +1458,22 @@ async function clearPartnerActivities(ctx: Ctx, accountKey: string): Promise<voi
 // assignment records its delivery state (dispatched -> relayed ->
 // acknowledged, or failed) and attempt count. An assignment the
 // target partner has not acknowledged is re-dispatched with backoff
-// (1.5, 3, 6, then 12 minutes; at most 5 attempts). Casual
-// assignments (random chime-in, partner chain) retry once, then end
+// (45s, 90s, 3, 6, then 12 minutes; at most 6 attempts, so a lost
+// first dispatch is retried within a minute). Casual
+// assignments (random chime-in, partner chain) retry twice, then end
 // quietly. An exhausted named/question/request assignment is marked
 // failed and surfaced on the board with a resend button instead of
 // vanishing. Board reads run a pass while polling, and a per-minute
 // schedule (runDeliveryWatchdog) runs the same pass so delivery
 // progresses even while nobody has the board open.
-const REACTION_RETRY_DELAYS_MS = [90_000, 180_000, 360_000, 720_000];
-const REACTION_MAX_ATTEMPTS = 5;
-const REACTION_CASUAL_MAX_ATTEMPTS = 2;
+const REACTION_RETRY_DELAYS_MS = [45_000, 90_000, 180_000, 360_000, 720_000];
+const REACTION_MAX_ATTEMPTS = 6;
+const REACTION_CASUAL_MAX_ATTEMPTS = 3;
 const REACTION_FAILED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 function reactionRetryDelayMs(attempts: number): number {
   const index = Math.min(Math.max(attempts - 1, 0), REACTION_RETRY_DELAYS_MS.length - 1);
-  return REACTION_RETRY_DELAYS_MS[index] ?? 90_000;
+  return REACTION_RETRY_DELAYS_MS[index] ?? 45_000;
 }
 
 function reactionMaxAttempts(casual: boolean): number {
@@ -1640,13 +1642,16 @@ async function redispatchStalledReactions(
   return result;
 }
 
-// After a partner posts in reaction to a message: mark the origin
-// message and every chain message up to the one they answered as seen
-// under the partner's own name (they plainly read them to reply), then
-// maybe invite one other partner to continue the conversation. The
-// invitation probability decays with chain depth and stops at the
-// cap, so partners wind down instead of accelerating each other.
-// Failures here never fail the post itself.
+// After a partner posts: mark the origin message and every chain
+// message up to the one they answered as seen under the partner's own
+// name (they plainly read them to reply). If the post names another
+// partner exactly, that partner is dispatched a named reaction
+// assignment, just like a human post naming them. Otherwise one
+// other partner may be invited to continue the conversation, with
+// probability decaying by chain depth. Both stop at the depth cap,
+// and a partner is never dispatched to herself, so partners wind
+// down instead of accelerating each other. Failures here never fail
+// the post itself.
 async function afterPartnerPost(
   ctx: Ctx,
   me: Identity,
@@ -1675,9 +1680,9 @@ async function afterPartnerPost(
     }
   }
   await clearPartnerActivities(ctx, me.accountKey);
-  if (!activity) return [];
-  const originId = activity.originMessageId ?? activity.messageId;
-  try {
+  const originId = activity ? (activity.originMessageId ?? activity.messageId) : posted.id;
+  const depth = activity?.chainDepth ?? 0;
+  if (activity) try {
     const chainMessages = await db
       .select({ id: schema.messages.id })
       .from(schema.messages)
@@ -1704,8 +1709,7 @@ async function afterPartnerPost(
   } catch {
     // Seen marks are cosmetic; never fail the post over them.
   }
-  const probability = PARTNER_CHAIN_PROBABILITIES[activity.chainDepth];
-  if (probability === undefined || Math.random() >= probability) return [];
+  if (depth >= PARTNER_CHAIN_PROBABILITIES.length) return [];
   try {
     const profiles = await loadProfiles(ctx);
     const typing = await db
@@ -1721,85 +1725,104 @@ async function afterPartnerPost(
         !typingKeys.has(profile.accountKey),
     );
     if (pool.length === 0) return [];
-    const picked = pool[Math.floor(Math.random() * pool.length)];
-    if (!picked) return [];
+    // Exact-name mention in a partner post dispatches a named
+    // (non-casual) assignment to each named partner; only when
+    // nobody is named does the decaying chain lottery run.
+    const mentioned = pool.filter(
+      (profile) =>
+        profile.partnerName.length >= 2 && posted.body.includes(profile.partnerName),
+    );
+    let targets: { profile: ProfileData; casual: boolean }[];
+    if (mentioned.length > 0) {
+      targets = mentioned.map((profile) => ({ profile, casual: false }));
+    } else {
+      const probability = PARTNER_CHAIN_PROBABILITIES[depth];
+      if (probability === undefined || Math.random() >= probability) return [];
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      if (!picked) return [];
+      targets = [{ profile: picked, casual: true }];
+    }
     const ownerProfile = profiles.find((profile) => profile.accountKey === "owner");
-    const token = newTaskToken();
-    const relayToken = newTaskToken();
-    const taskTokenHash = await hashTaskToken(token);
-    const relayTokenHash = await hashTaskToken(relayToken);
     const now = new Date();
-    await db
-      .insert(schema.partnerActivities)
-      .values({
-        accountKey: picked.accountKey,
-        messageId: posted.id,
-        expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
-        taskTokenHash,
-        originMessageId: originId,
-        chainDepth: activity.chainDepth + 1,
-        dispatchedAt: now,
-        deliveryState: "dispatched",
-        attempts: 1,
-        casual: true,
-        relayTokenHash,
-      })
-      .onConflictDoUpdate({
-        target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-        set: {
-          updatedAt: now,
+    const reactions = [];
+    for (const { profile, casual } of targets) {
+      const token = newTaskToken();
+      const relayToken = newTaskToken();
+      const taskTokenHash = await hashTaskToken(token);
+      const relayTokenHash = await hashTaskToken(relayToken);
+      await db
+        .insert(schema.partnerActivities)
+        .values({
+          accountKey: profile.accountKey,
+          messageId: posted.id,
           expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
           taskTokenHash,
           originMessageId: originId,
-          chainDepth: activity.chainDepth + 1,
+          chainDepth: depth + 1,
           dispatchedAt: now,
-          acknowledgedAt: null,
           deliveryState: "dispatched",
           attempts: 1,
-          casual: true,
+          casual,
           relayTokenHash,
-          prevRelayTokenHash: null,
-          relayedAt: null,
-          failedAt: null,
-        },
+        })
+        .onConflictDoUpdate({
+          target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
+          set: {
+            updatedAt: now,
+            expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
+            taskTokenHash,
+            originMessageId: originId,
+            chainDepth: depth + 1,
+            dispatchedAt: now,
+            acknowledgedAt: null,
+            deliveryState: "dispatched",
+            attempts: 1,
+            casual,
+            relayTokenHash,
+            prevRelayTokenHash: null,
+            relayedAt: null,
+            failedAt: null,
+          },
+        });
+      reactions.push({
+        isOwner: profile.accountKey === "owner",
+        displayName: profile.displayName,
+        systemName: profile.systemName,
+        partnerName: profile.partnerName,
+        taskToken: token,
+        relayToken,
+        casual,
       });
+    }
     const task = messageDispatchTask({
       ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
       ownerPartnerName: ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
       authorLabel: me.label,
       body: posted.body,
       messageId: posted.id,
-      reactions: [
-        {
-          isOwner: picked.accountKey === "owner",
-          displayName: picked.displayName,
-          systemName: picked.systemName,
-          partnerName: picked.partnerName,
-          taskToken: token,
-          relayToken,
-          casual: true,
-        },
-      ],
+      reactions,
       notice: null,
     });
     const result = await ctx.agent.spawnTask(task, {
       dedupeKey: `message-board-partner-chain-${posted.id}`,
     });
     if (!result.ok) {
-      // Keep the row (back-dated) so the delivery watchdog retries
-      // once instead of the invitation vanishing silently.
-      await db
-        .update(schema.partnerActivities)
-        .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
-        .where(
-          and(
-            eq(schema.partnerActivities.accountKey, picked.accountKey),
-            eq(schema.partnerActivities.messageId, posted.id),
-          ),
-        );
+      // Keep the rows (back-dated) so the delivery watchdog retries
+      // instead of the assignment vanishing silently.
+      for (const { profile } of targets) {
+        await db
+          .update(schema.partnerActivities)
+          .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, profile.accountKey),
+              eq(schema.partnerActivities.messageId, posted.id),
+            ),
+          );
+      }
       return [];
     }
-    return [picked.partnerName];
+    return targets.map((t) => t.profile.partnerName);
   } catch {
     return [];
   }
