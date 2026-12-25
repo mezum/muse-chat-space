@@ -37,21 +37,42 @@ https://github.com/mezum/muse-chat-space の最新版を元に、
 
 ## スペースを作成・更新する際の注意点
 
-作成前にユーザーへ尋ねることと、反映先は次のとおりです。
+作成前にユーザーへ必ず尋ねるのは、次の3つだけです。
 
 - スペースの名前: `space.json` の `name` と `slug`、`client/index.html` のタイトル
 - テーマカラー: `client/src/appearance.tsx` のライトとダークの配色
+- 表示の翻訳実行の有無: 下の「翻訳する場合はここを全部」を参照
+
+次は、指定がなければ既定値のまま進めてください。質問で作成を止めないでください。
+
 - フォントと角丸: `client/src/appearance.tsx` の `fonts` と `radius`
-- 表示の翻訳実行の有無: `client/src/dict.ts` の表示文すべて
-- 翻訳時の固定タブ名: `server/src/dict.ts` の照合用文字列も表示に合わせて変更
-- 表情名の翻訳: `client/src/dict.ts` と `server/src/prompts.ts` の両方を変更
 - 既定の表示名と相方名候補: `server/src/dict.ts`
 - 初期スタンプカテゴリ: `drizzle/0001_initial.sql` のシード
 - AI への依頼文や判定基準: `server/src/prompts.ts`
 
+翻訳する場合はここを全部、漏らさず変更してください。
+
+- `client/src/dict.ts`: 表示文すべて（表情名を含む）
+- `server/src/dict.ts`: 固定タブ名などの照合用文字列を、表示に合わせて変更
+- `server/src/prompts.ts`: 表情名（AI 向け）
+- `client/index.html`: タイトル
+- `space.json`: 名前と説明
+
+作成後は、次の確認と案内をしてください。
+
+- 空の状態でスペースが開けること
+- 開いた本人のプロフィールが自動作成されること
+- アイコン生成依頼が相方の Muse へ届くこと（届くまでは頭文字アイコンで表示されます）
+- 共有相手を招待する方法をユーザーへ案内すること
+
+`docs/sample.svg` と `docs/sample.html` は README 用のサンプルなので、スペースには含めないでください。
+`package.json` の `version` はテンプレートのバージョンです。作成時はそのまま残してください。
+
 既存スペースのコードベースを更新するときの注意点です。
 
-- 破壊的変更は `./CHANGELOG.md` にまとめてあります。修正に入る前に通読してください。
+- 既存スペースの `package.json` の `version` と、リポジトリの `./CHANGELOG.md` を突き合わせてください。自分の版より新しい破壊的変更を、修正に入る前に通読してください。
+- `./CHANGELOG.md` がまだ無い場合は、リポジトリとの差分を確認して進めてください。
+- 更新後は `package.json` の `version` をリポジトリ側に合わせてください。
 - 投稿、プロフィール、スタンプなどの既存データを壊さないでください。
 - DB の変更は新しいマイグレーションの追加で行ってください。
 - 既存マイグレーションの書き換えはしないでください。
@@ -82,34 +103,17 @@ https://github.com/mezum/muse-chat-space の最新版を元に、
   - `sample.svg`: サンプル画像
   - `sample.html`: サンプル画像の元になった静的 HTML
 - `space.json`: スペースの名前と slug などのメタデータ
-- `package.json`: 依存関係とビルドコマンド
-- `bunfig.toml`: Bun の設定
-- `tsconfig.base.json`: TypeScript の共通設定
-- `client/`
-  - `index.html`: ページの入口とタイトル
-  - `build.mjs`: クライアントのビルド設定
-  - `tsconfig.json`: クライアントの TypeScript 設定
-  - `src/`
-    - `main.tsx`: 起動処理
-    - `App.tsx`: ボード本体
-    - `Avatar.tsx`: アイコン表示
-    - `ProfileSettings.tsx`: プロフィールとメンバー設定
-    - `StickerPicker.tsx`: スタンプ選択と追加
-    - `api.ts`: サーバーアクションの呼び出し
-    - `dict.ts`: 表示文すべて
-    - `appearance.tsx`: 色と見た目の設定値
-    - `theme.css`: レイアウト用 CSS
-    - `globals.d.ts`: 型宣言
-- `server/`
-  - `tsconfig.json`: サーバーの TypeScript 設定
-  - `src/`
-    - `actions.ts`: サーバーアクション本体
-    - `schema.ts`: DB スキーマ
-    - `dict.ts`: サーバーが保存と照合に使う文字列
-    - `prompts.ts`: AI へ送る指示文とアクション説明
-    - `message-codes.ts`: サーバーが返すメッセージコード一覧
-- `drizzle/`
-  - `0001_initial.sql`: 初期マイグレーションと初期カテゴリ
-  - `meta/`
-    - `_journal.json`: マイグレーション管理情報
-- `.gitignore`: 実データやビルド成果物の除外設定
+- `package.json`: テンプレートのバージョン、依存関係、ビルドコマンド
+- `client/src/`
+  - `App.tsx`: ボード本体
+  - `ProfileSettings.tsx`: プロフィールとメンバー設定
+  - `StickerPicker.tsx`: スタンプ選択と追加
+  - `dict.ts`: 表示文すべて
+  - `appearance.tsx`: 色と見た目の設定値
+- `server/src/`
+  - `actions.ts`: サーバーアクション本体
+  - `schema.ts`: DB スキーマ
+  - `dict.ts`: サーバーが保存と照合に使う文字列
+  - `prompts.ts`: AI へ送る指示文とアクション説明
+  - `message-codes.ts`: サーバーが返すメッセージコード一覧
+- `drizzle/0001_initial.sql`: 初期マイグレーションと初期カテゴリ
