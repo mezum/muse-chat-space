@@ -363,12 +363,13 @@ export const avatarRequestImages = sqliteTable(
 );
 
 // A partner Muse who has been asked to react to a message (named, or a
-// question/request for them) and has not finished yet. The row is what
-// the "入力中" (typing) line above the composer shows; it is created at
-// dispatch time so the wait is visible from the start, refreshed by the
-// partner when they actually begin, and removed when they post, react,
-// or decline — or when it expires, so a lost relay never leaves a
-// permanent typing indicator.
+// question/request for them) and has not finished yet. The row tracks
+// delivery from dispatch time, but the "入力中" (typing) line above
+// the composer shows it only once deliveryState is acknowledged —
+// i.e. the partner actually received the assignment and began
+// responding (setPartnerActivity with their taskToken). It is removed
+// when they post, react, or decline — or when it expires, so a lost
+// relay never leaves a permanent typing indicator.
 export const partnerActivities = sqliteTable(
   "partner_activities",
   {

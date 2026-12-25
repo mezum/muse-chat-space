@@ -1188,9 +1188,11 @@ const okResponse = z.object({ ok: z.literal(true) });
 // taskTokenCaller. Page calls never send it.
 const taskTokenSchema = z.string().min(1).max(200).optional();
 
-// How long a dispatched partner reaction shows as typing before it is
-// assumed lost. The partner refreshes it when they actually begin
-// (setPartnerActivity), so this only bounds a relay that never lands.
+// How long an acknowledged partner reaction shows as typing before
+// it is assumed stalled. The typing line appears only once the
+// partner actually begins (setPartnerActivity with their taskToken
+// moves the assignment to acknowledged); a merely dispatched or
+// relayed assignment shows nothing.
 const PARTNER_ACTIVITY_TTL_MS = 5 * 60 * 1000;
 
 // On top of the named/question/request conditions, one partner who
@@ -1212,9 +1214,10 @@ const PARTNER_CHAIN_PROBABILITIES = [0.4, 0.2, 0.1];
 // - partner reactions: a partner who was named in the body, or whom
 //   the triage judged the question/request to be for, is woken to
 //   react on the board. The owner's partner reacts herself; other
-//   pairs' partners get the assignment relayed by her. A typing row
-//   (partner_activities) is recorded at dispatch so the wait shows
-//   above the composer from the start.
+//   pairs' partners get the assignment relayed by her. An assignment
+//   row (partner_activities) is recorded at dispatch for delivery
+//   tracking, but the typing line above the composer shows only
+//   after the target partner acknowledges by beginning to respond.
 // - the important-message notice: everyone except the author, once,
 //   with the content, as before.
 // Casual chat dispatches nothing, except one partner chiming in
@@ -1311,10 +1314,11 @@ async function triageAndDispatch(
 
   const db = ctx.db<typeof schema>();
 
-  // Insert typing rows and spawn one dispatch task for a batch of
-  // reaction assignments (plus optionally the important notice).
-  // Rows first, so the wait is visible while the task starts or is
-  // relayed. A task that is not accepted leaves its rows back-dated
+  // Insert assignment rows and spawn one dispatch task for a batch
+  // of reaction assignments (plus optionally the important notice).
+  // Rows first, so delivery is tracked while the task starts or is
+  // relayed (the typing line itself shows only on acknowledgement).
+  // A task that is not accepted leaves its rows back-dated
   // so the delivery watchdog re-sends instead of the assignment
   // vanishing silently.
   const dispatchBatch = async (
@@ -1660,7 +1664,7 @@ async function clearPartnerActivities(
 
 // Delivery watchdog for reaction assignments, mirroring the icon
 // one: the dispatch task can be lost before it reaches the owner's
-// partner (or the relay), leaving only a typing line. Each
+// partner (or the relay), leaving the assignment pending. Each
 // assignment records its delivery state (dispatched -> relayed ->
 // acknowledged, or failed) and attempt count. An assignment the
 // target partner has not acknowledged is re-dispatched with backoff
@@ -2578,8 +2582,9 @@ export const Actions = {
         profile: profileSchema.nullable(),
       }),
       members: z.array(profileSchema),
-      // Partners currently reacting to a message (the typing line
-      // above the composer). Expired rows are not returned.
+      // Partners who have acknowledged and begun reacting (the
+      // typing line above the composer). Merely dispatched/relayed
+      // assignments and expired rows are not returned.
       activities: z.array(
         z.object({
           accountKey: z.string(),
@@ -2796,10 +2801,20 @@ export const Actions = {
         ctx,
         memberProfiles.map((profile) => profile.accountKey),
       );
+      // Typing line = the partner actually began responding
+      // (acknowledged via setPartnerActivity with their taskToken),
+      // not merely that a dispatch was sent or relayed. Pending
+      // dispatched/relayed assignments stay invisible here; if they
+      // never land, failedReactions surfaces them after retries.
       const activityRowsAll = await db
         .select()
         .from(schema.partnerActivities)
-        .where(gt(schema.partnerActivities.expiresAt, new Date()))
+        .where(
+          and(
+            gt(schema.partnerActivities.expiresAt, new Date()),
+            eq(schema.partnerActivities.deliveryState, "acknowledged"),
+          ),
+        )
         .orderBy(asc(schema.partnerActivities.id));
       // A partner who already posted after the assignment was made
       // is done reacting, even if the clear was missed. Only when
