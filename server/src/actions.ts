@@ -15,7 +15,7 @@
 // arguments.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 import {
@@ -1993,6 +1993,55 @@ export const Actions = {
       }
       ctx.invalidateQueries();
       return { active: true };
+    },
+  }),
+
+  markSeenUpTo: defineAction({
+    description: actionDescriptions.markSeenUpTo,
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ marked: z.number().int().nonnegative() }),
+    async handler(ctx, args) {
+      const me = await requireWrite(ctx);
+      const db = ctx.db<typeof schema>();
+      // Every message up to and including the chosen one that the
+      // caller has not marked yet. On the caller's own messages the
+      // same seen mark reads 完了, so one action covers both.
+      const targets = await db
+        .select({ id: schema.messages.id })
+        .from(schema.messages)
+        .where(lte(schema.messages.id, args.id))
+        .orderBy(asc(schema.messages.id));
+      if (targets.length === 0) return { marked: 0 };
+      const already = new Set(
+        (
+          await db
+            .select({ messageId: schema.reactions.messageId })
+            .from(schema.reactions)
+            .where(
+              and(
+                eq(schema.reactions.kind, "seen"),
+                eq(schema.reactions.reactorKey, me.key),
+                lte(schema.reactions.messageId, args.id),
+              ),
+            )
+        ).map((r) => r.messageId),
+      );
+      const fresh = targets.filter((t) => !already.has(t.id));
+      for (let i = 0; i < fresh.length; i += 100) {
+        await db.insert(schema.reactions).values(
+          fresh.slice(i, i + 100).map((t) => ({
+            messageId: t.id,
+            kind: "seen" as const,
+            reactorKey: me.key,
+            reactorLabel: me.label,
+          })),
+        );
+      }
+      if (fresh.length > 0 && me.isAgent && me.accountKey) {
+        await clearPartnerActivities(ctx, me.accountKey);
+      }
+      ctx.invalidateQueries();
+      return { marked: fresh.length };
     },
   }),
 

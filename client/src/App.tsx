@@ -19,8 +19,11 @@ import {
 } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import {
+  ArrowDown,
   Check,
+  CheckCheck,
   ChevronDown,
+  ExternalLink,
   Eye,
   EyeOff,
   Heart,
@@ -46,6 +49,7 @@ import {
   type PreparedSticker,
 } from "./StickerPicker";
 import { ProfileSettings } from "./ProfileSettings";
+import { TEMPLATE_URL, TEMPLATE_VERSION } from "./version";
 import {
   dict,
   fallbackChain,
@@ -213,6 +217,9 @@ export function App() {
   const prevBottomHeightRef = useRef<number | null>(null);
   const prevStickerOpenRef = useRef(false);
   const nearBottomRef = useRef(true);
+  // Mirrors nearBottomRef for rendering the floating jump-to-latest
+  // button while reading older messages.
+  const [nearBottom, setNearBottom] = useState(true);
   const firstLoadRef = useRef(true);
   const lastCountRef = useRef(0);
 
@@ -656,6 +663,18 @@ export function App() {
                         </span>
                         <ChevronDown size={15} aria-hidden className="shrink-0 -rotate-90 text-[var(--dim)]" />
                       </button>
+                      <a
+                        href={TEMPLATE_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        role="menuitem"
+                        className="mt-1 flex items-center gap-2.5 border-t border-[var(--border)] px-3.5 pt-2.5 pb-1.5 text-xs font-bold text-[var(--dim)] hover:bg-[var(--surface-alt)]"
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {dict.board.templateAbout(TEMPLATE_VERSION)}
+                        </span>
+                        <ExternalLink size={13} aria-hidden className="shrink-0" />
+                      </a>
                     </>
                   )}
                 </div>
@@ -742,11 +761,14 @@ export function App() {
         </div>
       )}
 
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={timelineRef}
         onScroll={(event) => {
           const el = event.currentTarget;
-          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+          const near = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+          nearBottomRef.current = near;
+          setNearBottom(near);
         }}
         className="min-h-0 flex-1 overflow-y-auto"
       >
@@ -827,6 +849,25 @@ export function App() {
             })}
           </ol>
         </main>
+      </div>
+
+      {!nearBottom && (
+        <button
+          type="button"
+          aria-label={dict.board.jumpToLatest}
+          title={dict.board.jumpToLatest}
+          onClick={() => {
+            const el = timelineRef.current;
+            if (!el) return;
+            nearBottomRef.current = true;
+            setNearBottom(true);
+            el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+          }}
+          className="absolute right-4 bottom-3 z-40 grid h-11 w-11 place-items-center rounded-full bg-[var(--wall-text)] text-[var(--bg)] shadow-lg ring-1 ring-[var(--border)]/60"
+        >
+          <ArrowDown size={20} aria-hidden />
+        </button>
+      )}
       </div>
 
       <div
@@ -1164,6 +1205,12 @@ const MessageBubble = memo(function MessageBubble({
     onError,
     onSettled: invalidate,
   });
+  const markUpToHere = useMutation({
+    mutationFn: () => api.markSeenUpTo({ id: note.id }),
+    onSuccess: (result) => onNotice(dict.board.markedUpToHere(result.marked)),
+    onError,
+    onSettled: invalidate,
+  });
   const setPinned = useMutation({
     mutationFn: () => api.setPinned({ id: note.id, pinned: !note.pinned }),
     onSuccess: () =>
@@ -1415,6 +1462,19 @@ const MessageBubble = memo(function MessageBubble({
                 className="fixed z-50 w-44 overflow-hidden rounded-xl bg-[var(--surface)] py-1 shadow-lg ring-1 ring-[var(--border)]"
                 style={menuPos}
               >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={markUpToHere.isPending}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    markUpToHere.mutate();
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
+                >
+                  <CheckCheck size={15} aria-hidden />
+                  {mine ? dict.board.markDoneUpToHere : dict.board.markSeenUpToHere}
+                </button>
                 <button
                   type="button"
                   role="menuitem"
