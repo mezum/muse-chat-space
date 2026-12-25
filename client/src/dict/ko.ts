@@ -371,6 +371,7 @@ export const koDict: Dict = {
     "error.avatar_reset_failed": () => "아이콘을 되돌리지 못했어요.",
     "error.partner_activity_self_only": () => "입력 중 표시는 파트너 본인만 바꿀 수 있어요.",
     "error.update_owner_only": "보드 소유자만 업데이트를 요청할 수 있습니다.",
+    "error.update_dispatch_failed": "업데이트 요청을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.",
     "validation.category_name_required": () => "카테고리 이름을 써 주세요.",
     "validation.message_required": () => "메시지를 써 주세요.",
     "validation.name_required": () => "이름을 써 주세요.",

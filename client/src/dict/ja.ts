@@ -377,6 +377,7 @@ export const jaDict = {
     "error.avatar_reset_failed": () => "アイコンを戻せませんでした。",
     "error.partner_activity_self_only": () => "相方の入力中表示は、相方本人だけが変更できます。",
     "error.update_owner_only": "アップデートの依頼はボードの所有者だけができます。",
+    "error.update_dispatch_failed": "アップデートの依頼を送れませんでした。少し待ってからもう一度試してください。",
     "validation.category_name_required": () => "カテゴリ名を書いてください。",
     "validation.message_required": () => "メッセージを書いてください。",
     "validation.name_required": () => "名前を書いてください。",

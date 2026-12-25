@@ -391,16 +391,29 @@ export function stickerAutoTagPrompt(
 export function boardUpdateTask(args: {
   ownerName: string;
   ownerPartnerName: string;
+  boardName: string | null;
+  currentVersion: string | null;
 }): string {
   return [
-    `${args.ownerName}が伝言ボードの設定メニューからアップデートを依頼しました。${args.ownerPartnerName}への依頼です。`,
+    `${args.ownerName}が伝言ボード${args.boardName ? `「${args.boardName}」` : ""}の設定メニューからアップデートを依頼しました。${args.ownerPartnerName}への依頼です。必ず実行してください（確認だけで終わらせないでください）。`,
+    ...(args.currentVersion
+      ? [`このボードの設定メニューに表示されている現在のバージョンは v${args.currentVersion} です。`]
+      : []),
     "",
     "https://github.com/mezum/muse-chat-space の最新版を元に、この伝言ボードを更新してください。",
-    "- 手元にある以前取得したコピーを最新版とみなさず、作業前にリポジトリの main の最新コミットと package.json の version を取得し直して確認してください。",
-    "- 修正に入る前にリポジトリの ./CHANGELOG.md を通読し、破壊的変更と既存データへの影響を確認してください。",
+    "",
+    "【最新版の確認（必須・省略禁止）】",
+    "- 手元にある以前取得したローカルコピーは最新版ではありません。ローカルコピーの version や、設定メニューの表示だけを見て「すでに最新」と判断しないでください。",
+    "- 作業前に必ずリモートのリポジトリから main の最新コミットSHAと package.json の version を取得し直してください（GitHubのページやAPI、git fetch など、実際にリモートへ問い合わせる方法で）。",
+    "- 取得したリモートの version がこのボードの現在のバージョンより新しい場合は、必ずその最新版へ更新してください。",
+    "- リモートの取得に失敗した場合は「最新版だった」と報告せず、取得できなかったことと理由を報告してください。",
+    "",
+    "【更新の進め方】",
+    "- 修正に入る前にリポジトリの ./CHANGELOG.md を通読し、現在のバージョンより新しい項目の破壊的変更と既存データへの影響を確認してください。",
     "- 既存のスペース名・テーマカラー・既定言語・追加済みの辞書と、投稿・プロフィール・スタンプなどの既存データは変えないでください。",
-    "- 更新後は package.json の version と client/src/version.ts の TEMPLATE_VERSION をリポジトリ側に合わせてください。",
-    "- すでに最新版だった場合は、その旨を短く報告してください。",
+    "- 更新後は package.json の version と client/src/version.ts の TEMPLATE_VERSION をリモート側の version に合わせてください。",
+    "- 更新が終わったら、設定メニューのバージョン表示がリモートの version になっていることを確認してから、結果を短く報告してください。",
+    "- リモートの version と現在のバージョンが本当に同じだった場合だけ、その旨を短く報告してください。",
   ].join("\n");
 }
 

@@ -71,6 +71,7 @@ export const MESSAGE_CODES = [
   "error.avatar_reset_failed",
   "error.partner_activity_self_only",
   "error.update_owner_only",
+  "error.update_dispatch_failed",
   // Request validation failures (zod messages).
   "validation.category_name_required",
   "validation.category_name_too_long",

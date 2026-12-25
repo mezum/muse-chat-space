@@ -3187,9 +3187,15 @@ export const Actions = {
   }),
   requestBoardUpdate: defineAction({
     description: actionDescriptions.requestBoardUpdate,
-    request: z.object({}),
+    request: z.object({
+      // The page passes its own title and displayed template version
+      // so the update task knows exactly which board and version it
+      // is updating, instead of guessing from a local copy.
+      boardName: z.string().trim().min(1).max(100).optional(),
+      currentVersion: z.string().trim().min(1).max(20).optional(),
+    }),
     response: okResponse,
-    async handler(ctx) {
+    async handler(ctx, args) {
       const me = await requireWrite(ctx);
       if (!me.isOwner) throw messageError("error.update_owner_only");
       const ownerProfile = await loadProfile(ctx, "owner");
@@ -3197,13 +3203,16 @@ export const Actions = {
         ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
         ownerPartnerName:
           ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
+        boardName: args.boardName ?? null,
+        currentVersion: args.currentVersion ?? null,
       });
-      // One update request per hour at most: repeated menu taps
-      // collapse into the same background task.
+      // Collapse only near-simultaneous menu taps (5 minutes). A
+      // longer window swallowed legitimate retries when the first
+      // task never ran, making the menu item look dead for an hour.
       const result = await ctx.agent.spawnTask(task, {
-        dedupeKey: `message-board-update-${Math.floor(Date.now() / 3_600_000)}`,
+        dedupeKey: `message-board-update-${Math.floor(Date.now() / 300_000)}`,
       });
-      if (!result.ok) throw messageError("error.message_post_failed");
+      if (!result.ok) throw messageError("error.update_dispatch_failed");
       return { ok: true };
     },
   }),

@@ -265,7 +265,11 @@ export function App() {
   }, [add.isPending]);
 
   const requestUpdate = useMutation({
-    mutationFn: () => api.requestBoardUpdate({}),
+    mutationFn: () =>
+      api.requestBoardUpdate({
+        boardName: document.title || undefined,
+        currentVersion: TEMPLATE_VERSION,
+      }),
     onSuccess: () => setNotice(dict.board.updateRequested),
     onError,
   });

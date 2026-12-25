@@ -372,6 +372,7 @@ export const msDict: Dict = {
     "error.avatar_reset_failed": () => "Ikon tidak dapat dikembalikan.",
     "error.partner_activity_self_only": () => "Hanya pasangan itu sendiri boleh menukar penunjuk menaipnya.",
     "error.update_owner_only": "Hanya pemilik papan boleh meminta kemas kini.",
+    "error.update_dispatch_failed": "Tidak dapat menghantar permintaan kemas kini. Tunggu sebentar dan cuba lagi.",
     "validation.category_name_required": () => "Tulis nama kategori ya.",
     "validation.message_required": () => "Tulis mesej ya.",
     "validation.name_required": () => "Tulis nama ya.",

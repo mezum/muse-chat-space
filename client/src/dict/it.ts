@@ -355,6 +355,7 @@ export const itDict: Dict = {
     "error.avatar_reset_failed": () => "Non è stato possibile ripristinare l'icona.",
     "error.partner_activity_self_only": () => "Solo il compagno stesso può cambiare il suo indicatore di scrittura.",
     "error.update_owner_only": "Solo il proprietario della bacheca può richiedere un aggiornamento.",
+    "error.update_dispatch_failed": "Impossibile inviare la richiesta di aggiornamento. Attendi un momento e riprova.",
     "validation.category_name_required": () => "Scrivi un nome di categoria.",
     "validation.message_required": () => "Scrivi un messaggio.",
     "validation.name_required": () => "Scrivi un nome.",
