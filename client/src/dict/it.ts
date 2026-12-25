@@ -118,6 +118,10 @@ export const itDict: Dict = {
     typing: (name: string) => `${name} sta scrivendo…`,
     reactionUndelivered: (name: string) => `La richiesta a ${name} potrebbe non essere stata consegnata`,
     resendReaction: "Invia di nuovo",
+    reactionStatusDispatched: (name: string, attempts: number) => `Richiesta a ${name}: inviata · tentativo ${attempts}`,
+    reactionStatusRelayed: (name: string, attempts: number) => `Richiesta a ${name}: inoltrata · tentativo ${attempts}`,
+    reactionStatusAcknowledged: (name: string, attempts: number) => `Richiesta a ${name}: ricevuta (sta rispondendo) · tentativo ${attempts}`,
+    reactionStatusFailed: (name: string, attempts: number) => `Richiesta a ${name}: non consegnata · tentativo ${attempts}`,
     reactionRequested: (names: string) => `Chiesta una reazione a ${names}`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} sta generando l'icona di ${target}: ${done}/${total} (${minutes} min dalla richiesta)`,

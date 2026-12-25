@@ -134,6 +134,10 @@ export const frDict: Dict = {
     typing: (name: string) => `${name} est en train d'écrire…`,
     reactionUndelivered: (name: string) => `La demande à ${name} n\u2019a peut-être pas été livrée`,
     resendReaction: "Renvoyer",
+    reactionStatusDispatched: (name: string, attempts: number) => `Demande à ${name} : envoyée · tentative ${attempts}`,
+    reactionStatusRelayed: (name: string, attempts: number) => `Demande à ${name} : transmise · tentative ${attempts}`,
+    reactionStatusAcknowledged: (name: string, attempts: number) => `Demande à ${name} : reçue (en cours de réponse) · tentative ${attempts}`,
+    reactionStatusFailed: (name: string, attempts: number) => `Demande à ${name} : non livrée · tentative ${attempts}`,
     reactionRequested: (names: string) => `Réaction demandée à ${names}`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} génère l'icône de ${target} : ${done}/${total} (${minutes} min depuis la demande)`,

@@ -139,6 +139,10 @@ export const esDict: Dict = {
     typing: (name: string) => `${name} está escribiendo…`,
     reactionUndelivered: (name: string) => `Es posible que la solicitud a ${name} no se haya entregado`,
     resendReaction: "Reenviar",
+    reactionStatusDispatched: (name: string, attempts: number) => `Solicitud a ${name}: enviada · intento ${attempts}`,
+    reactionStatusRelayed: (name: string, attempts: number) => `Solicitud a ${name}: retransmitida · intento ${attempts}`,
+    reactionStatusAcknowledged: (name: string, attempts: number) => `Solicitud a ${name}: recibida (respondiendo) · intento ${attempts}`,
+    reactionStatusFailed: (name: string, attempts: number) => `Solicitud a ${name}: no entregada · intento ${attempts}`,
     reactionRequested: (names: string) => `Se pidió a ${names} que reaccione`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} está generando el icono de ${target}: ${done}/${total} (${minutes} min desde la solicitud)`,

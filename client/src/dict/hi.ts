@@ -127,6 +127,10 @@ export const hiDict: Dict = {
     typing: (name: string) => `${name} लिख रहे हैं…`,
     reactionUndelivered: (name: string) => `${name} को अनुरोध शायद नहीं पहुँचा`,
     resendReaction: "फिर भेजें",
+    reactionStatusDispatched: (name: string, attempts: number) => `${name} को अनुरोध: भेजा गया · प्रयास ${attempts}`,
+    reactionStatusRelayed: (name: string, attempts: number) => `${name} को अनुरोध: आगे भेजा गया · प्रयास ${attempts}`,
+    reactionStatusAcknowledged: (name: string, attempts: number) => `${name} को अनुरोध: मिला (जवाब दे रहे हैं) · प्रयास ${attempts}`,
+    reactionStatusFailed: (name: string, attempts: number) => `${name} को अनुरोध: नहीं पहुँचा · प्रयास ${attempts}`,
     reactionRequested: (names: string) => `${names} से प्रतिक्रिया देने को कहा गया`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} ${target} का आइकन बना रहे हैं: ${done}/${total} (अनुरोध के ${minutes} मिनट बाद)`,

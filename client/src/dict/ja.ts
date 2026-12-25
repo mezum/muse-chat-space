@@ -132,6 +132,10 @@ export const jaDict = {
     typing: (name: string) => `${name}が入力中…`,
     reactionUndelivered: (name: string) => `${name}への依頼が届いていないかもしれません`,
     resendReaction: "再送する",
+    reactionStatusDispatched: (name: string, attempts: number) => `${name}への依頼: 送信済み・${attempts}回目`,
+    reactionStatusRelayed: (name: string, attempts: number) => `${name}への依頼: 中継済み・${attempts}回目`,
+    reactionStatusAcknowledged: (name: string, attempts: number) => `${name}への依頼: 受付済み（返答中）・${attempts}回目`,
+    reactionStatusFailed: (name: string, attempts: number) => `${name}への依頼: 未達・${attempts}回目`,
     reactionRequested: (names: string) => `${names}に反応をお願いしました`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner}が${target}のアイコンを生成中: ${done}/${total}（依頼から${minutes}分）`,

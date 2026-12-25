@@ -126,6 +126,10 @@ export const koDict: Dict = {
     typing: (name: string) => `${name}님이 입력 중…`,
     reactionUndelivered: (name: string) => `${name}님에게 요청이 전달되지 않았을 수 있어요`,
     resendReaction: "다시 보내기",
+    reactionStatusDispatched: (name: string, attempts: number) => `${name}님에게 요청: 전송됨 · ${attempts}번째`,
+    reactionStatusRelayed: (name: string, attempts: number) => `${name}님에게 요청: 전달됨 · ${attempts}번째`,
+    reactionStatusAcknowledged: (name: string, attempts: number) => `${name}님에게 요청: 접수됨 (답변 중) · ${attempts}번째`,
+    reactionStatusFailed: (name: string, attempts: number) => `${name}님에게 요청: 미전달 · ${attempts}번째`,
     reactionRequested: (names: string) => `${names}님에게 반응을 부탁했어요`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner}님이 ${target}님의 아이콘을 생성 중: ${done}/${total} (요청 후 ${minutes}분)`,

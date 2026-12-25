@@ -79,6 +79,7 @@ setFailureNoticeText(
 
 type Board = ApiResponse<typeof api, "listBoard">;
 type Note = Board["messages"][number];
+type PendingReaction = Board["pendingReactions"][number];
 
 // Optimistic sending: a message the person just sent, shown in the
 // log semi-transparent until the server confirms it. On failure it
@@ -147,6 +148,7 @@ export function App() {
       const busy =
         (data?.activities.length ?? 0) > 0 ||
         (data?.failedReactions.length ?? 0) > 0 ||
+        (data?.pendingReactions.length ?? 0) > 0 ||
         (data?.members.some(
           (m) =>
             m.humanAvatarRequest?.status === "pending" ||
@@ -164,6 +166,7 @@ export function App() {
   // alongside each poll so reactions/seen on loaded older messages
   // stay current too.
   const [olderNotes, setOlderNotes] = useState<Note[]>([]);
+  const [olderPending, setOlderPending] = useState<PendingReaction[]>([]);
   const olderCursorsRef = useRef<number[]>([]);
   const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null);
   const nextBeforeIdRef = useRef<number | null>(null);
@@ -187,6 +190,10 @@ export function App() {
       const byId = new Map<number, Note>();
       for (const page of pages) for (const n of page.messages) byId.set(n.id, n);
       setOlderNotes([...byId.values()]);
+      const pendingById = new Map<number, PendingReaction>();
+      for (const page of pages)
+        for (const item of page.pendingReactions) pendingById.set(item.id, item);
+      setOlderPending([...pendingById.values()]);
     })();
     return () => {
       cancelled = true;
@@ -550,6 +557,21 @@ export function App() {
     for (const n of board.data?.messages ?? []) byId.set(n.id, n);
     return [...byId.values()].sort((a, b) => a.id - b.id);
   }, [board.data, olderNotes]);
+  // Unfinished reaction assignments by message, for the discreet
+  // delivery-status line under each message (diagnosis: where a
+  // relay stopped). Latest page wins over older-page copies.
+  const pendingByMessage = useMemo(() => {
+    const byId = new Map<number, PendingReaction>();
+    for (const item of olderPending) byId.set(item.id, item);
+    for (const item of board.data?.pendingReactions ?? []) byId.set(item.id, item);
+    const byMessage = new Map<number, PendingReaction[]>();
+    for (const item of byId.values()) {
+      const list = byMessage.get(item.messageId) ?? [];
+      list.push(item);
+      byMessage.set(item.messageId, list);
+    }
+    return byMessage;
+  }, [board.data, olderPending]);
   const pinnedNotes = useMemo(
     () =>
       [...(board.data?.pinnedMessages ?? allNotes.filter((n) => n.pinned))].sort(
@@ -1063,6 +1085,11 @@ export function App() {
                     onError={onError}
                     onNotice={setNotice}
                   />
+                  <PendingReactionLines
+                    items={pendingByMessage.get(note.id) ?? []}
+                    meKey={me?.key ?? ""}
+                    isOwner={me?.isOwner ?? false}
+                  />
                 </li>
               );
             })}
@@ -1292,6 +1319,64 @@ export function App() {
           onError={onError}
         />
       )}
+    </div>
+  );
+}
+
+// Discreet per-message delivery status for unfinished partner
+// reaction assignments, so a stalled relay is visible where it
+// stopped (sent / relayed / acknowledged / undelivered, attempt
+// count) instead of silence. The poster or owner can force-resend
+// a pending assignment without waiting out the backoff; failed
+// ones keep their notice above the composer too.
+function PendingReactionLines({
+  items,
+  meKey,
+  isOwner,
+}: {
+  items: PendingReaction[];
+  meKey: string;
+  isOwner: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const resend = useMutation({
+    mutationFn: (activityId: number) => api.resendReaction({ activityId }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["board"] }),
+  });
+  if (items.length === 0) return null;
+  const label = (item: PendingReaction) => {
+    switch (item.deliveryState) {
+      case "relayed":
+        return dict.board.reactionStatusRelayed(item.partnerName, item.attempts);
+      case "acknowledged":
+        return dict.board.reactionStatusAcknowledged(item.partnerName, item.attempts);
+      case "failed":
+        return dict.board.reactionStatusFailed(item.partnerName, item.attempts);
+      default:
+        return dict.board.reactionStatusDispatched(item.partnerName, item.attempts);
+    }
+  };
+  return (
+    <div aria-live="polite" className="mt-1 pl-[52px]">
+      {items.map((item) => (
+        <p
+          key={item.id}
+          className="flex items-center gap-2 text-xs text-[var(--wall-dim)]"
+        >
+          <span>{label(item)}</span>
+          {item.deliveryState !== "acknowledged" &&
+            (isOwner || meKey === item.authorKey) && (
+              <button
+                type="button"
+                disabled={resend.isPending}
+                onClick={() => resend.mutate(item.id)}
+                className="shrink-0 rounded-full border border-[var(--wall-dim)]/40 px-2 py-0.5 text-xs font-bold text-[var(--wall-text)] disabled:opacity-50"
+              >
+                {dict.board.resendReaction}
+              </button>
+            )}
+        </p>
+      ))}
     </div>
   );
 }

@@ -126,6 +126,10 @@ export const zhDict: Dict = {
     typing: (name: string) => `${name}正在输入…`,
     reactionUndelivered: (name: string) => `给${name}的请求可能没有送达`,
     resendReaction: "重新发送",
+    reactionStatusDispatched: (name: string, attempts: number) => `给${name}的请求：已发送 · 第${attempts}次`,
+    reactionStatusRelayed: (name: string, attempts: number) => `给${name}的请求：已转达 · 第${attempts}次`,
+    reactionStatusAcknowledged: (name: string, attempts: number) => `给${name}的请求：已接收（正在回复）· 第${attempts}次`,
+    reactionStatusFailed: (name: string, attempts: number) => `给${name}的请求：未送达 · 第${attempts}次`,
     reactionRequested: (names: string) => `已请${names}做出反应`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner}正在生成${target}的头像：${done}/${total}（请求后${minutes}分钟）`,

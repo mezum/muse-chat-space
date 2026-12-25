@@ -2655,6 +2655,25 @@ export const Actions = {
           authorKey: z.string(),
         }),
       ),
+      // Every unfinished reaction assignment for messages on this
+      // page (pinned included), for diagnosis: where delivery
+      // stopped (dispatched / relayed / acknowledged / failed),
+      // how many attempts, and the stamps. No tokens or hashes.
+      pendingReactions: z.array(
+        z.object({
+          id: z.number(),
+          accountKey: z.string(),
+          partnerName: z.string(),
+          messageId: z.number(),
+          authorKey: z.string(),
+          deliveryState: z.enum(["dispatched", "relayed", "acknowledged", "failed"]),
+          attempts: z.number(),
+          dispatchedAt: z.string().nullable(),
+          relayedAt: z.string().nullable(),
+          acknowledgedAt: z.string().nullable(),
+          casual: z.boolean(),
+        }),
+      ),
       messages: z.array(
         z.object({
           id: z.number(),
@@ -2744,6 +2763,7 @@ export const Actions = {
           members: [],
           activities: [],
           failedReactions: [],
+          pendingReactions: [],
           messages: [],
           hasMore: false,
           oldestId: null,
@@ -2854,8 +2874,9 @@ export const Actions = {
       // Typing line = the partner actually began responding
       // (acknowledged via setPartnerActivity with their taskToken),
       // not merely that a dispatch was sent or relayed. Pending
-      // dispatched/relayed assignments stay invisible here; if they
-      // never land, failedReactions surfaces them after retries.
+      // assignments are surfaced separately in pendingReactions
+      // (per-message delivery status for diagnosis); failed ones
+      // also appear in failedReactions with a resend button.
       const activityRowsAll = await db
         .select()
         .from(schema.partnerActivities)
@@ -2916,6 +2937,44 @@ export const Actions = {
             ]
           : [];
       });
+      const pendingRows = ids.length
+        ? await db
+            .select()
+            .from(schema.partnerActivities)
+            .where(
+              and(
+                inArray(schema.partnerActivities.messageId, ids),
+                ne(schema.partnerActivities.deliveryState, "completed"),
+                isNull(schema.partnerActivities.completedAt),
+              ),
+            )
+            .orderBy(asc(schema.partnerActivities.id))
+        : [];
+      const pendingReactions = pendingRows.flatMap((row) => {
+        const profile = memberProfiles.find((p) => p.accountKey === row.accountKey);
+        const authorKey = failedAuthorByMessage.get(row.messageId);
+        return profile && authorKey !== undefined
+          ? [
+              {
+                id: row.id,
+                accountKey: row.accountKey,
+                partnerName: profile.partnerName,
+                messageId: row.messageId,
+                authorKey,
+                deliveryState: row.deliveryState as
+                  | "dispatched"
+                  | "relayed"
+                  | "acknowledged"
+                  | "failed",
+                attempts: row.attempts,
+                dispatchedAt: row.dispatchedAt?.toISOString() ?? null,
+                relayedAt: row.relayedAt?.toISOString() ?? null,
+                acknowledgedAt: row.acknowledgedAt?.toISOString() ?? null,
+                casual: row.casual,
+              },
+            ]
+          : [];
+      });
       const toMessage = async (row: (typeof allRows)[number]) => ({
             id: row.id,
             body: row.body,
@@ -2963,6 +3022,7 @@ export const Actions = {
         members,
         activities,
         failedReactions,
+        pendingReactions,
         messages,
         hasMore,
         oldestId: rows.at(-1)?.id ?? null,
@@ -4454,7 +4514,17 @@ export const Actions = {
         .select()
         .from(schema.partnerActivities)
         .where(eq(schema.partnerActivities.id, args.activityId));
-      if (!row || row.deliveryState !== "failed") {
+      // Failed assignments, and pending ones the poster/owner wants
+      // to force-resend now instead of waiting out the backoff.
+      // Acknowledged (already responding) and completed ones are
+      // not resendable.
+      if (
+        !row ||
+        row.completedAt !== null ||
+        (row.deliveryState !== "failed" &&
+          row.deliveryState !== "dispatched" &&
+          row.deliveryState !== "relayed")
+      ) {
         throw messageError("error.message_not_found");
       }
       const [message] = await db
@@ -4471,13 +4541,16 @@ export const Actions = {
       if (!profile) throw messageError("error.member_not_on_board");
       const token = profile.accountKey === "owner" ? newTaskToken() : null;
       const now = new Date();
-      const inFlight = await inFlightDispatch(ctx, row.accountKey, row.messageId);
+      // A manual resend spawns immediately instead of coalescing
+      // into the partner's in-flight batch — forcing it now is the
+      // point. Failed assignments restart the attempt count;
+      // pending ones count this as another attempt.
       await db
         .update(schema.partnerActivities)
         .set({
           deliveryState: "dispatched",
-          attempts: inFlight?.attempts ?? 1,
-          dispatchedAt: inFlight?.dispatchedAt ?? now,
+          attempts: row.deliveryState === "failed" ? 1 : row.attempts + 1,
+          dispatchedAt: now,
           acknowledgedAt: null,
           relayedAt: null,
           failedAt: null,
@@ -4491,12 +4564,6 @@ export const Actions = {
           updatedAt: now,
         })
         .where(eq(schema.partnerActivities.id, row.id));
-      // Coalesced into the partner's in-flight batch: the watchdog
-      // re-dispatch will carry this assignment too; spawn nothing.
-      if (inFlight) {
-        ctx.invalidateQueries();
-        return { ok: true };
-      }
       let accepted = false;
       try {
         const spawned = await ctx.agent.spawnTask(
@@ -4510,7 +4577,14 @@ export const Actions = {
       if (!accepted) {
         await db
           .update(schema.partnerActivities)
-          .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
+          .set({
+            dispatchedAt: new Date(
+              Date.now() -
+                reactionRetryDelayMs(
+                  row.deliveryState === "failed" ? 1 : row.attempts + 1,
+                ),
+            ),
+          })
           .where(eq(schema.partnerActivities.id, row.id));
       }
       ctx.invalidateQueries();
