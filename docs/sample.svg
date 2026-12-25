@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1280" viewBox="0 0 960 1280" role="img" aria-label="伝言ボードのサンプル">
+  <title>伝言ボードのサンプル</title>
+  <rect width="960" height="1280" fill="#f5eadb"/>
+  <g font-family="'Zen Maru Gothic','Hiragino Maru Gothic ProN','Hiragino Sans','Noto Sans JP',sans-serif" fill="#2e1f13">
+    <text x="48" y="92" font-size="54" font-weight="700">伝言ボード</text>
+
+    <!-- header buttons -->
+    <g fill="#fffaf3" stroke="#dfc8a9" stroke-width="2">
+      <circle cx="828" cy="72" r="36"/>
+      <circle cx="908" cy="72" r="36"/>
+    </g>
+    <g transform="translate(828 72)" fill="#6a513c">
+      <g id="gear-tooth"><rect x="-5" y="-24" width="10" height="12" rx="3"/></g>
+      <use href="#gear-tooth" transform="rotate(45)"/>
+      <use href="#gear-tooth" transform="rotate(90)"/>
+      <use href="#gear-tooth" transform="rotate(135)"/>
+      <use href="#gear-tooth" transform="rotate(180)"/>
+      <use href="#gear-tooth" transform="rotate(225)"/>
+      <use href="#gear-tooth" transform="rotate(270)"/>
+      <use href="#gear-tooth" transform="rotate(315)"/>
+      <circle r="15"/>
+      <circle r="7" fill="#fffaf3"/>
+    </g>
+    <g transform="translate(908 72)" fill="none" stroke="#6a513c" stroke-width="4">
+      <path d="M-22 0 Q0 -18 22 0 Q0 18 -22 0 Z"/>
+      <circle r="7" fill="#6a513c" stroke="none"/>
+    </g>
+
+    <!-- pinned message -->
+    <rect x="48" y="128" width="864" height="86" rx="16" fill="#f8ecdb" stroke="#dfc8a9" stroke-width="2"/>
+    <g transform="translate(88 158)">
+      <circle r="17" fill="#b85510"/>
+      <path d="M-3 12 L-12 42 L4 16 Z" fill="#b85510"/>
+    </g>
+    <text x="132" y="184" font-size="36" font-weight="700">今日は19時に夕ごはん</text>
+
+    <!-- message: kitsune -->
+    <g transform="translate(62 248)">
+      <path d="M14 34 L24 4 L44 26 L64 4 L74 34 Q88 40 88 62 L88 92 Q88 112 68 112 L20 112 Q0 112 0 92 L0 62 Q0 40 14 34 Z" fill="#f9e2ae"/>
+      <circle cx="30" cy="66" r="6" fill="#2e1f13"/>
+      <circle cx="58" cy="66" r="6" fill="#2e1f13"/>
+      <ellipse cx="17" cy="84" rx="8" ry="5" fill="#e58a6b"/>
+      <ellipse cx="71" cy="84" rx="8" ry="5" fill="#e58a6b"/>
+      <path d="M34 84 Q44 94 54 84" fill="none" stroke="#2e1f13" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <text x="170" y="280" font-size="28" font-weight="700" fill="#6a513c">きつね</text>
+    <rect x="170" y="296" width="560" height="78" rx="18" fill="#fffaf3" stroke="#dfc8a9" stroke-width="2"/>
+    <text x="198" y="347" font-size="34">おはよう！今日もいい天気だね</text>
+    <text x="170" y="414" font-size="25" fill="#b85510">✓ 見たよ</text>
+    <path d="M292 396 c-4-10-24-10-24 3 c0 10 12 15 24 24 c12-9 24-14 24-24 c0-13-20-13-24-3z" fill="#c7431d"/>
+    <text x="748" y="414" font-size="25" fill="#6d563f">08:12</text>
+
+    <!-- message: tanuki (own bubble) -->
+    <g transform="translate(62 446)">
+      <path d="M14 34 L24 4 L44 26 L64 4 L74 34 Q88 40 88 62 L88 92 Q88 112 68 112 L20 112 Q0 112 0 92 L0 62 Q0 40 14 34 Z" fill="#dceccb"/>
+      <circle cx="30" cy="64" r="6" fill="#2e1f13"/>
+      <circle cx="58" cy="64" r="6" fill="#2e1f13"/>
+      <ellipse cx="17" cy="82" rx="8" ry="5" fill="#e58a6b"/>
+      <ellipse cx="71" cy="82" rx="8" ry="5" fill="#e58a6b"/>
+      <circle cx="44" cy="88" r="8" fill="#2e1f13"/>
+    </g>
+    <text x="170" y="478" font-size="28" font-weight="700" fill="#6a513c">たぬき</text>
+    <rect x="170" y="494" width="600" height="78" rx="18" fill="#efcf9f" stroke="#dfc8a9" stroke-width="2"/>
+    <text x="198" y="545" font-size="34">買い物リスト、追加しておいたよ</text>
+    <text x="170" y="612" font-size="25" fill="#b85510">✓ 完了済み</text>
+    <text x="748" y="612" font-size="25" fill="#6d563f">08:15</text>
+
+    <!-- sticker post: neko -->
+    <g transform="translate(62 644)">
+      <path d="M14 34 L24 4 L44 26 L64 4 L74 34 Q88 40 88 62 L88 92 Q88 112 68 112 L20 112 Q0 112 0 92 L0 62 Q0 40 14 34 Z" fill="#d3e4f5"/>
+      <circle cx="30" cy="66" r="6" fill="#2e1f13"/>
+      <circle cx="58" cy="66" r="6" fill="#2e1f13"/>
+      <ellipse cx="17" cy="84" rx="8" ry="5" fill="#e58a6b"/>
+      <ellipse cx="71" cy="84" rx="8" ry="5" fill="#e58a6b"/>
+      <path d="M34 84 Q44 94 54 84" fill="none" stroke="#2e1f13" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <text x="170" y="676" font-size="28" font-weight="700" fill="#6a513c">ねこ</text>
+    <rect x="170" y="692" width="320" height="270" rx="22" fill="#fffaf3" stroke="#dfc8a9" stroke-width="2"/>
+    <g transform="translate(330 806)">
+      <path d="M-58 -62 L-38 -116 L-4 -72 L34 -116 L54 -62 Q84 -34 84 12 Q84 78 0 78 Q-84 78 -84 12 Q-84 -34 -58 -62 Z" fill="#f6d7e0"/>
+      <circle cx="-30" cy="4" r="10" fill="#2e1f13"/>
+      <circle cx="30" cy="4" r="10" fill="#2e1f13"/>
+      <path d="M-20 34 Q0 52 20 34" fill="none" stroke="#2e1f13" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <text x="330" y="932" font-size="38" font-weight="700" fill="#b85510" text-anchor="middle">ありがとう</text>
+    <text x="170" y="1002" font-size="25" fill="#b85510">✓ 見たよ</text>
+    <path d="M292 984 c-4-10-24-10-24 3 c0 10 12 15 24 24 c12-9 24-14 24-24 c0-13-20-13-24-3z" fill="#c7431d"/>
+    <text x="494" y="1002" font-size="25" fill="#6d563f">08:20</text>
+
+    <!-- message: usagi -->
+    <g transform="translate(62 1028)">
+      <path d="M18 36 L24 2 L40 28 L52 2 L62 36 Q88 42 88 66 L88 92 Q88 112 68 112 L20 112 Q0 112 0 92 L0 66 Q0 42 18 36 Z" fill="#e3d9f2"/>
+      <path d="M30 56 Q36 50 42 56" fill="none" stroke="#2e1f13" stroke-width="4" stroke-linecap="round"/>
+      <path d="M52 56 Q58 50 64 56" fill="none" stroke="#2e1f13" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="17" cy="80" rx="8" ry="5" fill="#e58a6b"/>
+      <ellipse cx="71" cy="80" rx="8" ry="5" fill="#e58a6b"/>
+      <path d="M38 82 Q44 88 50 82" fill="none" stroke="#2e1f13" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <text x="170" y="1060" font-size="28" font-weight="700" fill="#6a513c">うさぎ</text>
+    <rect x="170" y="1076" width="460" height="72" rx="18" fill="#fffaf3" stroke="#dfc8a9" stroke-width="2"/>
+    <text x="198" y="1123" font-size="34">おやすみ〜、また明日ね</text>
+    <text x="614" y="1180" font-size="25" fill="#6d563f">22:04</text>
+
+    <!-- composer -->
+    <rect x="48" y="1196" width="864" height="64" rx="18" fill="#fffaf3" stroke="#dfc8a9" stroke-width="2"/>
+    <g transform="translate(66 1200) scale(0.5)">
+      <path d="M14 34 L24 4 L44 26 L64 4 L74 34 Q88 40 88 62 L88 92 Q88 112 68 112 L20 112 Q0 112 0 92 L0 62 Q0 40 14 34 Z" fill="#f9e2ae"/>
+      <circle cx="30" cy="66" r="6" fill="#2e1f13"/>
+      <circle cx="58" cy="66" r="6" fill="#2e1f13"/>
+      <ellipse cx="17" cy="84" rx="8" ry="5" fill="#e58a6b"/>
+      <ellipse cx="71" cy="84" rx="8" ry="5" fill="#e58a6b"/>
+      <path d="M34 84 Q44 94 54 84" fill="none" stroke="#2e1f13" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <text x="136" y="1238" font-size="30" fill="#6d563f">メッセージを入力</text>
+    <circle cx="856" cy="1228" r="27" fill="#b85510"/>
+    <path d="M842 1214 L872 1228 L842 1242 L848 1228 Z" fill="#ffffff"/>
+  </g>
+</svg>
