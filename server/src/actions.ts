@@ -1343,10 +1343,11 @@ async function triageAndDispatch(
           taskTokenHash,
           originMessageId: message.id,
           chainDepth: 0,
+          dispatchedAt: now,
         })
         .onConflictDoUpdate({
           target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-          set: { updatedAt: now, expiresAt, taskTokenHash, originMessageId: message.id, chainDepth: 0 },
+          set: { updatedAt: now, expiresAt, taskTokenHash, originMessageId: message.id, chainDepth: 0, dispatchedAt: now, acknowledgedAt: null },
         });
     }
     ctx.invalidateQueries();
@@ -1420,6 +1421,99 @@ async function clearPartnerActivities(ctx: Ctx, accountKey: string): Promise<voi
   await db
     .delete(schema.partnerActivities)
     .where(eq(schema.partnerActivities.accountKey, accountKey));
+}
+
+
+// Stall watchdog for reaction assignments, mirroring the icon one:
+// the dispatch task can be lost before it reaches the owner's
+// partner (or the relay), leaving only a typing line. Board reads
+// poll while activities exist, so listBoard re-dispatches an
+// assignment the partner has not acknowledged 1.5 minutes after
+// dispatch, with a fresh token and dedupe key. Retries stop 30
+// minutes after the assignment was created.
+const REACTION_UNACKED_STALL_MS = 90 * 1000;
+const REACTION_RETRY_WINDOW_MS = 30 * 60 * 1000;
+
+async function redispatchStalledReactions(
+  ctx: Ctx,
+  profiles: ProfileData[],
+): Promise<void> {
+  try {
+    const db = ctx.db<typeof schema>();
+    const now = Date.now();
+    const rows = await db
+      .select()
+      .from(schema.partnerActivities)
+      .where(isNull(schema.partnerActivities.acknowledgedAt));
+    const stalled = rows.filter((r) => {
+      const lastDispatch = (r.dispatchedAt ?? r.createdAt).getTime();
+      return (
+        now - lastDispatch >= REACTION_UNACKED_STALL_MS &&
+        now - r.createdAt.getTime() < REACTION_RETRY_WINDOW_MS
+      );
+    });
+    if (stalled.length === 0) return;
+    const ownerProfile = profiles.find((p) => p.accountKey === "owner");
+    for (const row of stalled) {
+      const profile = profiles.find((p) => p.accountKey === row.accountKey);
+      if (!profile) continue;
+      const [message] = await db
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.id, row.messageId));
+      if (!message) continue;
+      const token = newTaskToken();
+      const taskTokenHash = await hashTaskToken(token);
+      const claimedAt = new Date(now);
+      const claimed = await db
+        .update(schema.partnerActivities)
+        .set({
+          dispatchedAt: claimedAt,
+          expiresAt: new Date(now + PARTNER_ACTIVITY_TTL_MS),
+          taskTokenHash,
+          updatedAt: claimedAt,
+        })
+        .where(
+          and(
+            eq(schema.partnerActivities.id, row.id),
+            isNull(schema.partnerActivities.acknowledgedAt),
+            or(
+              isNull(schema.partnerActivities.dispatchedAt),
+              lt(
+                schema.partnerActivities.dispatchedAt,
+                new Date(now - REACTION_UNACKED_STALL_MS),
+              ),
+            ),
+          ),
+        )
+        .returning();
+      if (claimed.length === 0) continue;
+      const task = messageDispatchTask({
+        ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
+        ownerPartnerName:
+          ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
+        authorLabel: message.authorLabel,
+        body: message.body,
+        messageId: message.id,
+        reactions: [
+          {
+            isOwner: profile.accountKey === "owner",
+            displayName: profile.displayName,
+            systemName: profile.systemName,
+            partnerName: profile.partnerName,
+            taskToken: token,
+            casual: row.chainDepth > 0,
+          },
+        ],
+        notice: null,
+      });
+      await ctx.agent.spawnTask(task, {
+        dedupeKey: `message-board-reaction-retry-${row.id}-${Math.floor(now / 60_000)}`,
+      });
+    }
+  } catch {
+    // A failed watchdog pass must never fail the board read.
+  }
 }
 
 // After a partner posts in reaction to a message: mark the origin
@@ -1512,6 +1606,7 @@ async function afterPartnerPost(
         taskTokenHash,
         originMessageId: originId,
         chainDepth: activity.chainDepth + 1,
+        dispatchedAt: now,
       })
       .onConflictDoUpdate({
         target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
@@ -1521,6 +1616,8 @@ async function afterPartnerPost(
           taskTokenHash,
           originMessageId: originId,
           chainDepth: activity.chainDepth + 1,
+          dispatchedAt: now,
+          acknowledgedAt: null,
         },
       });
     const task = messageDispatchTask({
@@ -2051,6 +2148,7 @@ export const Actions = {
       // Re-send icon assignments that stalled at 依頼済み (see the
       // watchdog above); polling while pending drives the retries.
       await redispatchStalledAvatarRequests(ctx, profiles);
+      await redispatchStalledReactions(ctx, profiles);
       // Include my provisional profile in the member list until the real
       // one is created, so settings and tabs already know me.
       const memberProfiles =
@@ -3421,10 +3519,15 @@ export const Actions = {
         const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
         await db
           .insert(schema.partnerActivities)
-          .values({ accountKey: me.accountKey, messageId: args.messageId, expiresAt })
+          .values({
+            accountKey: me.accountKey,
+            messageId: args.messageId,
+            expiresAt,
+            acknowledgedAt: now,
+          })
           .onConflictDoUpdate({
             target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-            set: { updatedAt: now, expiresAt },
+            set: { updatedAt: now, expiresAt, acknowledgedAt: now },
           });
       }
       ctx.invalidateQueries();

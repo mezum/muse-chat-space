@@ -390,6 +390,10 @@ export const partnerActivities = sqliteTable(
     // Depth bounds the chain so partners never accelerate each other.
     originMessageId: integer("origin_message_id"),
     chainDepth: integer("chain_depth").notNull().default(0),
+    // Dispatch/acknowledgement stamps for the stall watchdog: a
+    // reaction assignment whose task never arrives is re-dispatched.
+    dispatchedAt: integer("dispatched_at", { mode: "timestamp_ms" }),
+    acknowledgedAt: integer("acknowledged_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("partner_activities_unique").on(table.accountKey, table.messageId),
