@@ -246,16 +246,20 @@ export function App() {
     onSettled: invalidate,
   });
 
-  // While a text message is sending, the composer is disabled; when
-  // the send finishes (success or failure) it becomes active again
-  // with focus back in it, ready for the next message.
+  // While a text message is sending, the composer is disabled. When
+  // the send finishes (success or failure) it becomes active again,
+  // and focus returns to it only when the message was sent from the
+  // keyboard (Shift+Enter / Ctrl/Cmd+Enter) — after a send-button
+  // tap, refocusing would pop the phone keyboard back up.
   const wasSendingRef = useRef(false);
+  const sentViaKeyboardRef = useRef(false);
   useEffect(() => {
     if (add.isPending) {
       wasSendingRef.current = true;
     } else if (wasSendingRef.current) {
       wasSendingRef.current = false;
-      composerRef.current?.focus();
+      if (sentViaKeyboardRef.current) composerRef.current?.focus();
+      sentViaKeyboardRef.current = false;
     }
   }, [add.isPending]);
 
@@ -383,7 +387,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meForEnsure?.needsSetup, meForEnsure?.accountKey]);
 
-  const submit = (event?: FormEvent, fromPanel = false) => {
+  const submit = (event?: FormEvent, fromPanel = false, viaKeyboard = false) => {
     event?.preventDefault();
     if (!body.trim()) {
       setBodyError(dict.board.writeFirst);
@@ -392,7 +396,10 @@ export function App() {
       if (fromPanel) setNotice(dict.board.writeFirst);
       return;
     }
-    if (!add.isPending) add.mutate();
+    if (!add.isPending) {
+      sentViaKeyboardRef.current = viaKeyboard;
+      add.mutate();
+    }
   };
 
   const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -411,7 +418,7 @@ export function App() {
     // Ctrl/Cmd+Enter always sends.
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
-      submit();
+      submit(undefined, false, true);
       return;
     }
     // Enter alone always makes a new line. On a desktop keyboard
@@ -420,7 +427,7 @@ export function App() {
     const touchKeyboard = window.matchMedia?.("(pointer: coarse)").matches ?? false;
     if (event.shiftKey && !touchKeyboard) {
       event.preventDefault();
-      submit();
+      submit(undefined, false, true);
     }
   };
 
