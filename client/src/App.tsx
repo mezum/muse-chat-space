@@ -373,6 +373,16 @@ export function App() {
   };
 
   const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    // Send on the Enter keydown itself, while Shift is still held —
+    // never wait for Shift's keyup, which some keyboards/IMEs delay
+    // or drop. Holding the keys down repeats keydown, so repeats
+    // must not send again (no 連投).
+    if (event.repeat) {
+      if (event.key === "Enter" && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+      }
+      return;
+    }
     // IME composition Enter must not send or break the line.
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     // Ctrl/Cmd+Enter always sends.
