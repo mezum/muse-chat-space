@@ -146,6 +146,72 @@ export function App() {
   });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["board"] });
 
+  // Pagination: the board query polls only the latest page (50).
+  // Older pages loaded by scrolling up live here and are merged by
+  // id, so polling never drops them; their cursors are re-fetched
+  // alongside each poll so reactions/seen on loaded older messages
+  // stay current too.
+  const [olderNotes, setOlderNotes] = useState<Note[]>([]);
+  const olderCursorsRef = useRef<number[]>([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState<boolean | null>(null);
+  const nextBeforeIdRef = useRef<number | null>(null);
+  const loadingOlderRef = useRef(false);
+  const prependAnchorRef = useRef<{ height: number; top: number } | null>(null);
+  const boardData = board.data;
+  useEffect(() => {
+    if (!boardData) return;
+    if (hasMoreOlder === null) {
+      setHasMoreOlder(boardData.hasMore);
+      nextBeforeIdRef.current = boardData.oldestId;
+    }
+    const cursors = olderCursorsRef.current;
+    if (cursors.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      const pages = await Promise.all(
+        cursors.map((beforeId) => api.listBoard({ beforeId, limit: 50 })),
+      ).catch(() => null);
+      if (cancelled || !pages) return;
+      const byId = new Map<number, Note>();
+      for (const page of pages) for (const n of page.messages) byId.set(n.id, n);
+      setOlderNotes([...byId.values()]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardData]);
+  const loadOlder = useCallback(async () => {
+    const beforeId = nextBeforeIdRef.current;
+    if (beforeId === null || loadingOlderRef.current) return;
+    loadingOlderRef.current = true;
+    const el = timelineRef.current;
+    if (el) prependAnchorRef.current = { height: el.scrollHeight, top: el.scrollTop };
+    try {
+      const page = await api.listBoard({ beforeId, limit: 50 });
+      olderCursorsRef.current = [...olderCursorsRef.current, beforeId];
+      setOlderNotes((prev) => {
+        const byId = new Map(prev.map((n) => [n.id, n] as const));
+        for (const n of page.messages) byId.set(n.id, n);
+        return [...byId.values()];
+      });
+      setHasMoreOlder(page.hasMore);
+      nextBeforeIdRef.current = page.oldestId;
+    } catch {
+      prependAnchorRef.current = null;
+    } finally {
+      loadingOlderRef.current = false;
+    }
+  }, []);
+  // Keep the reading position when an older page is prepended.
+  useLayoutEffect(() => {
+    const anchor = prependAnchorRef.current;
+    const el = timelineRef.current;
+    if (!anchor || !el) return;
+    prependAnchorRef.current = null;
+    el.scrollTop = anchor.top + (el.scrollHeight - anchor.height);
+  }, [olderNotes]);
+
   const [notice, setNotice] = useState("");
   // Stable identity so memoized message bubbles are not invalidated by it.
   const onError = useCallback((error: unknown) => {
@@ -435,13 +501,19 @@ export function App() {
   const canWrite = me?.canWrite ?? false;
 
   // Chat order: oldest at the top, newest at the bottom.
-  const allNotes = useMemo(
-    () => [...(board.data?.messages ?? [])].sort((a, b) => a.id - b.id),
-    [board.data],
-  );
+  const allNotes = useMemo(() => {
+    const byId = new Map<number, Note>();
+    for (const n of olderNotes) byId.set(n.id, n);
+    for (const n of board.data?.pinnedMessages ?? []) byId.set(n.id, n);
+    for (const n of board.data?.messages ?? []) byId.set(n.id, n);
+    return [...byId.values()].sort((a, b) => a.id - b.id);
+  }, [board.data, olderNotes]);
   const pinnedNotes = useMemo(
-    () => allNotes.filter((n) => n.pinned).reverse(),
-    [allNotes],
+    () =>
+      [...(board.data?.pinnedMessages ?? allNotes.filter((n) => n.pinned))].sort(
+        (a, b) => b.id - a.id,
+      ),
+    [board.data, allNotes],
   );
   // Optionally hide the messages I have marked 見たよ — including my own,
   // where the same mark reads 完了.
@@ -850,6 +922,7 @@ export function App() {
           const near = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
           nearBottomRef.current = near;
           setNearBottom(near);
+          if (el.scrollTop < 200 && hasMoreOlder) void loadOlder();
         }}
         className="min-h-0 flex-1 overflow-y-auto"
       >

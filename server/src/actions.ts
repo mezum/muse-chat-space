@@ -2448,7 +2448,13 @@ async function requestAvatarFor(
 export const Actions = {
   listBoard: defineAction({
     description: actionDescriptions.listBoard,
-    request: z.object({ taskToken: taskTokenSchema }),
+    request: z.object({
+      taskToken: taskTokenSchema,
+      // Cursor pagination: return the page of messages older than
+      // beforeId (the latest page when omitted), newest first.
+      beforeId: z.number().int().positive().optional(),
+      limit: z.number().int().min(1).max(100).default(50),
+    }),
     response: z.object({
       me: z.object({
         key: z.string(),
@@ -2515,6 +2521,37 @@ export const Actions = {
           hearts: z.array(z.object({ key: z.string(), label: z.string() })),
         }),
       ),
+      // Whether older messages exist beyond this page, and the
+      // oldest id on it (the next beforeId cursor).
+      hasMore: z.boolean(),
+      oldestId: z.number().nullable(),
+      // Pinned messages (newest pinned first, capped), returned on
+      // the latest page only so the pinned strip works even when a
+      // pinned note is older than the loaded page.
+      pinnedMessages: z.array(
+        z.object({
+          id: z.number(),
+          body: z.string(),
+          sticker: z
+            .object({
+              id: z.number(),
+              url: z.string(),
+              width: z.number().nullable(),
+              height: z.number().nullable(),
+            })
+            .nullable(),
+          expression: expressionSchema,
+          pinned: z.boolean(),
+          authorKey: z.string(),
+          authorLabel: z.string(),
+          authorAvatar: avatarSchema,
+          actor: serverMessageSchema.nullable(),
+          createdAt: z.string(),
+          updatedAt: z.string(),
+          seenBy: z.array(z.object({ key: z.string(), label: z.string() })),
+          hearts: z.array(z.object({ key: z.string(), label: z.string() })),
+        }),
+      ),
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -2547,31 +2584,55 @@ export const Actions = {
           activities: [],
           failedReactions: [],
           messages: [],
+          hasMore: false,
+          oldestId: null,
+          pinnedMessages: [],
         };
       }
       const profiles = await loadProfiles(ctx);
       // Re-send icon assignments that stalled at 依頼済み (see the
       // watchdog above); polling while pending drives the retries.
-      await redispatchStalledAvatarRequests(ctx, profiles);
-      await redispatchStalledReactions(ctx, profiles);
+      if (args.beforeId === undefined) {
+        await redispatchStalledAvatarRequests(ctx, profiles);
+        await redispatchStalledReactions(ctx, profiles);
+      }
       // Include my provisional profile in the member list until the real
       // one is created, so settings and tabs already know me.
       const memberProfiles =
         me.profile && !profiles.some((p) => p.accountKey === me.profile?.accountKey)
           ? [...profiles, me.profile]
           : profiles;
-      // Bounded page: pinned notes first, then the newest, 200 at most, so
-      // the payload and the client's render stay the same size however long
-      // the board's history gets. (Older unpinned notes fall off the page.)
-      const rows = await db
+      // Cursor page: the newest `limit` messages (older than
+      // beforeId when paging back), so the payload and the client's
+      // render stay the same size however long the board's history
+      // gets. One extra row tells whether older messages remain.
+      // Pinned notes ride along separately on the latest page.
+      const pageRows = await db
         .select()
         .from(schema.messages)
-        .orderBy(desc(schema.messages.pinned), desc(schema.messages.id))
-        .limit(200);
+        .where(
+          args.beforeId === undefined
+            ? undefined
+            : lt(schema.messages.id, args.beforeId),
+        )
+        .orderBy(desc(schema.messages.id))
+        .limit(args.limit + 1);
+      const hasMore = pageRows.length > args.limit;
+      const rows = hasMore ? pageRows.slice(0, args.limit) : pageRows;
+      const pinnedRows =
+        args.beforeId === undefined
+          ? await db
+              .select()
+              .from(schema.messages)
+              .where(eq(schema.messages.pinned, true))
+              .orderBy(desc(schema.messages.id))
+              .limit(50)
+          : [];
+      const allRows = [...rows, ...pinnedRows.filter((r) => !rows.some((m) => m.id === r.id))];
       // Reactions only for the notes on this page — never the whole table,
       // which grows with the entire history. The unique index on
       // (message_id, kind, reactor_key) serves the IN lookup.
-      const ids = rows.map((row) => row.id);
+      const ids = allRows.map((row) => row.id);
       const reactionRows = ids.length
         ? await db
             .select()
@@ -2599,7 +2660,7 @@ export const Actions = {
       // Sticker images for the sticker messages on this page, one blob URL
       // per distinct sticker however many times it was sent.
       const stickerIds = [
-        ...new Set(rows.map((row) => row.stickerId).filter((id) => id !== null)),
+        ...new Set(allRows.map((row) => row.stickerId).filter((id) => id !== null)),
       ];
       const stickerRows = stickerIds.length
         ? await db
@@ -2667,7 +2728,7 @@ export const Actions = {
         .where(eq(schema.partnerActivities.deliveryState, "failed"))
         .orderBy(asc(schema.partnerActivities.id));
       const failedAuthorByMessage = new Map(
-        rows.map((row) => [row.id, row.authorKey] as const),
+        allRows.map((row) => [row.id, row.authorKey] as const),
       );
       const failedReactions = failedRows.flatMap((row) => {
         const profile = memberProfiles.find((p) => p.accountKey === row.accountKey);
@@ -2684,10 +2745,7 @@ export const Actions = {
             ]
           : [];
       });
-      const [members, messages, myAvatar, myProfile] = await Promise.all([
-        Promise.all(memberProfiles.map((profile) => publicProfile(ctx, profile))),
-        Promise.all(
-          rows.map(async (row) => ({
+      const toMessage = async (row: (typeof allRows)[number]) => ({
             id: row.id,
             body: row.body,
             sticker: row.stickerId !== null ? (stickerById.get(row.stickerId) ?? null) : null,
@@ -2708,10 +2766,13 @@ export const Actions = {
                   : null,
             createdAt: row.createdAt.toISOString(),
             updatedAt: row.updatedAt.toISOString(),
-            seenBy: reactionsByMessage.get(row.id)?.seenBy ?? [],
-            hearts: reactionsByMessage.get(row.id)?.hearts ?? [],
-          })),
-        ),
+        seenBy: reactionsByMessage.get(row.id)?.seenBy ?? [],
+        hearts: reactionsByMessage.get(row.id)?.hearts ?? [],
+      });
+      const [members, messages, pinnedMessages, myAvatar, myProfile] = await Promise.all([
+        Promise.all(memberProfiles.map((profile) => publicProfile(ctx, profile))),
+        Promise.all(rows.map(toMessage)),
+        Promise.all(pinnedRows.map(toMessage)),
         avatarForKey(ctx, memberProfiles, me.key, expressionMap),
         me.profile ? publicProfile(ctx, me.profile) : Promise.resolve(null),
       ]);
@@ -2732,6 +2793,9 @@ export const Actions = {
         activities,
         failedReactions,
         messages,
+        hasMore,
+        oldestId: rows.length ? rows[rows.length - 1].id : null,
+        pinnedMessages,
       };
     },
   }),
