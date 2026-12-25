@@ -4,7 +4,7 @@
 
 /* Layout CSS only. Colours, fonts, corner radius, and the sticker
    enter animation live in appearance.tsx, which injects them as CSS
-   variables at the app root; wording lives in dict.ts. */
+   variables at the app root; wording lives in dict/. */
 
 @theme {
   --text-xs: 12px;

@@ -1145,17 +1145,19 @@ async function postStickerMessage(
 // recently-used tabs are one per member pair, so the reserved set
 // follows the current profiles (plus the two original tab names).
 // The reserved names live in server/src/dict.ts (fixedStickerTabs)
-// and must match the client's tab labels in client/src/dict.ts
+// and must match the client's tab labels in client/src/dict/<locale>.ts
 // (sticker.other / sticker.all / sticker.recentTab): the comparison is
 // against what the user typed, so the server has to know the exact
 // display text even though it no longer sends it.
 async function reservedCategoryNames(ctx: Ctx): Promise<Set<string>> {
   const profiles = await loadProfiles(ctx);
-  return new Set([
-    serverDict.fixedStickerTabs.other,
-    serverDict.fixedStickerTabs.all,
-    ...profiles.map((profile) => serverDict.fixedStickerTabs.recentTab(profile.shortName)),
-  ]);
+  return new Set(
+    serverDict.fixedStickerTabs.flatMap((tabs) => [
+      tabs.other,
+      tabs.all,
+      ...profiles.map((profile) => tabs.recentTab(profile.shortName)),
+    ]),
+  );
 }
 
 const categoryNameSchema = z

@@ -25,6 +25,7 @@ import {
   EyeOff,
   Heart,
   Home,
+  Languages,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -45,7 +46,17 @@ import {
   type PreparedSticker,
 } from "./StickerPicker";
 import { ProfileSettings } from "./ProfileSettings";
-import { dict, formatServerMessage, serverMessageText } from "./dict";
+import {
+  dict,
+  fallbackChain,
+  formatServerMessage,
+  getLocale,
+  localeLabel,
+  localeOptions,
+  serverMessageText,
+  setLocale,
+  useLocale,
+} from "./dict";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -91,6 +102,7 @@ function dayLabel(iso: string): string {
 }
 
 export function App() {
+  useLocale();
   const queryClient = useQueryClient();
   // Not displayed, but subscribing keeps this page refetching when someone
   // else posts or reacts.
@@ -152,6 +164,8 @@ export function App() {
   // メンバーリスト); picking one opens that popup alone.
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [settingsView, setSettingsView] = useState<"profile" | "members" | null>(null);
+  // The settings menu's second level: the per-device language list.
+  const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   // The gear menu closes on an outside tap, Escape, or picking an item.
@@ -489,6 +503,13 @@ export function App() {
   };
 
   const latestPinned = pinnedNotes[0];
+  // Language menu: the check mark sits on the nearest registered
+  // parent of the device locale (pt-BR checks pt until a pt-BR table
+  // is added).
+  const languageOptions = localeOptions();
+  const selectedLocaleTag = fallbackChain(getLocale()).find((tag) =>
+    languageOptions.some((option) => option.tag === tag),
+  );
 
   return (
     <div {...outsideTapHandlers} className="flex h-dvh flex-col bg-[var(--bg)]">
@@ -505,69 +526,123 @@ export function App() {
             <span className="truncate">{dict.board.title}</span>
           </h1>
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            {me?.canManageProfile &&
-              me.profile &&
-              !(me.isAgent && !me.profile.partnerCanSpeak) && (
-                // The gear opens a small popup menu right below it;
-                // each item opens its own popup. Pointer-downs here
-                // don't count as outside taps for the sticker panel,
-                // so picking an item isn't swallowed by that logic.
+            {/* The gear opens a small popup menu right below it. It is
+                always available because the language choice is per
+                device and needs no profile; profile/member items
+                appear only for members who manage a profile.
+                Pointer-downs here don't count as outside taps for the
+                sticker panel, so picking an item isn't swallowed. */}
+            <div
+              className="relative shrink-0"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <button
+                ref={settingsButtonRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={settingsMenuOpen}
+                aria-label={dict.board.settings}
+                title={dict.board.settings}
+                onClick={() => {
+                  setSettingsMenuOpen((v) => !v);
+                  setLanguageMenuOpen(false);
+                }}
+                className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+                  settingsMenuOpen
+                    ? "bg-[var(--wall-text)] text-[var(--bg)]"
+                    : "bg-[var(--surface)] text-[var(--wall-text)] ring-1 ring-[var(--border)]/60"
+                }`}
+              >
+                <Settings size={18} aria-hidden />
+              </button>
+              {settingsMenuOpen && (
                 <div
-                  className="relative shrink-0"
-                  onPointerDown={(event) => event.stopPropagation()}
+                  ref={settingsMenuRef}
+                  role="menu"
+                  aria-label={languageMenuOpen ? dict.board.languageTitle : dict.board.settingsMenu}
+                  className="absolute top-full right-0 z-50 mt-1.5 w-52 overflow-hidden rounded-2xl bg-[var(--surface)] py-1.5 shadow-lg ring-1 ring-[var(--border)]"
                 >
-                  <button
-                    ref={settingsButtonRef}
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded={settingsMenuOpen}
-                    aria-label={dict.board.settings}
-                    title={dict.board.settings}
-                    onClick={() => setSettingsMenuOpen((v) => !v)}
-                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
-                      settingsMenuOpen
-                        ? "bg-[var(--wall-text)] text-[var(--bg)]"
-                        : "bg-[var(--surface)] text-[var(--wall-text)] ring-1 ring-[var(--border)]/60"
-                    }`}
-                  >
-                    <Settings size={18} aria-hidden />
-                  </button>
-                  {settingsMenuOpen && (
-                    <div
-                      ref={settingsMenuRef}
-                      role="menu"
-                      aria-label={dict.board.settingsMenu}
-                      className="absolute top-full right-0 z-50 mt-1.5 w-52 overflow-hidden rounded-2xl bg-[var(--surface)] py-1.5 shadow-lg ring-1 ring-[var(--border)]"
-                    >
+                  {languageMenuOpen ? (
+                    <>
+                      <p className="px-3.5 pt-1.5 pb-1 text-xs font-black text-[var(--dim)]">
+                        {dict.board.languageTitle}
+                      </p>
+                      <div className="max-h-72 overflow-y-auto">
+                        {languageOptions.map((option) => (
+                          <button
+                            key={option.tag}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={option.tag === selectedLocaleTag}
+                            onClick={() => {
+                              setLocale(option.tag);
+                              setSettingsMenuOpen(false);
+                              setLanguageMenuOpen(false);
+                            }}
+                            className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                          >
+                            <span className="grid w-4 shrink-0 place-items-center">
+                              {option.tag === selectedLocaleTag && (
+                                <Check size={15} aria-hidden className="text-[var(--accent)]" />
+                              )}
+                            </span>
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {me?.canManageProfile &&
+                        me.profile &&
+                        !(me.isAgent && !me.profile.partnerCanSpeak) && (
+                          <>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              autoFocus
+                              onClick={() => {
+                                setSettingsMenuOpen(false);
+                                setSettingsView("profile");
+                              }}
+                              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                            >
+                              <User size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                              {dict.board.profileEdit}
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setSettingsMenuOpen(false);
+                                setSettingsView("members");
+                              }}
+                              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                            >
+                              <Users size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                              {dict.board.memberList}
+                            </button>
+                          </>
+                        )}
                       <button
                         type="button"
                         role="menuitem"
-                        autoFocus
-                        onClick={() => {
-                          setSettingsMenuOpen(false);
-                          setSettingsView("profile");
-                        }}
+                        aria-haspopup="menu"
+                        aria-expanded={languageMenuOpen}
+                        onClick={() => setLanguageMenuOpen(true)}
                         className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
                       >
-                        <User size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
-                        {dict.board.profileEdit}
+                        <Languages size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {dict.board.languageItem(localeLabel(getLocale()))}
+                        </span>
+                        <ChevronDown size={15} aria-hidden className="shrink-0 -rotate-90 text-[var(--dim)]" />
                       </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setSettingsMenuOpen(false);
-                          setSettingsView("members");
-                        }}
-                        className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
-                      >
-                        <Users size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
-                        {dict.board.memberList}
-                      </button>
-                    </div>
+                    </>
                   )}
                 </div>
               )}
+            </div>
             <button
               type="button"
               aria-label={dict.board.hideSeen}
@@ -949,6 +1024,7 @@ const MessageBubble = memo(function MessageBubble({
   onError,
   onNotice,
 }: MessageBubbleProps) {
+  useLocale();
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["board"] });
   const [editing, setEditing] = useState(false);

@@ -3,9 +3,9 @@
 // Anything the client shows that originates on the server — action
 // errors, validation failures, computed labels — travels as a stable
 // code plus parameters (names, limits, …), and the client builds the
-// actual sentence from its dictionary (client/src/dict.ts,
+// actual sentence from its dictionary (client/src/dict/<locale>.ts,
 // `serverMessages`). Rewording or translating therefore touches only
-// dict.ts; this file is the shared list of codes both sides agree on.
+// the dictionary tables; this file is the shared list of codes both sides agree on.
 //
 // Errors are thrown as `new Error(encodeMessage(code, params))`: the
 // action transport only carries the error message string, so the code
@@ -18,7 +18,7 @@
 // AI-facing instruction text (icon-request assignments, the
 // important-message notification task, inference prompts) is NOT coded:
 // it is instructions for a model, not display wording, and lives in
-// actions.ts next to the logic that sends it.
+// prompts.ts.
 
 export const MESSAGE_CODES = [
   // Action errors (thrown).

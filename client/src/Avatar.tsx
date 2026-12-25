@@ -13,7 +13,7 @@ import { memo, useState } from "react";
 import type { ApiResponse } from "./api";
 import { api } from "./api";
 import { appearance } from "./appearance";
-import { dict } from "./dict";
+import { dict, useLocale } from "./dict";
 
 export type Expression = ApiResponse<typeof api, "listBoard">["messages"][number]["expression"];
 export type AvatarInfo = ApiResponse<typeof api, "listBoard">["me"]["avatar"];
@@ -22,19 +22,28 @@ export type MemberProfile = ApiResponse<typeof api, "listBoard">["members"][numb
 // Each household member has eight expressions, in the order below. A
 // message stores which expression its author picked, and the icon beside
 // the message shows that face.
-export const EXPRESSIONS: { key: Expression; label: string }[] = [
-  { key: "normal", label: dict.expressions.normal },
-  { key: "smile", label: dict.expressions.smile },
-  { key: "excited", label: dict.expressions.excited },
-  { key: "surprised", label: dict.expressions.surprised },
-  { key: "sleepy", label: dict.expressions.sleepy },
-  { key: "troubled", label: dict.expressions.troubled },
-  { key: "love", label: dict.expressions.love },
-  { key: "tired", label: dict.expressions.tired },
-];
+// Labels are getters onto the current dictionary, so they follow a
+// language switch instead of freezing the language at first load.
+export const EXPRESSIONS: { key: Expression; label: string }[] = (
+  [
+    "normal",
+    "smile",
+    "excited",
+    "surprised",
+    "sleepy",
+    "troubled",
+    "love",
+    "tired",
+  ] as Expression[]
+).map((key) => ({
+  key,
+  get label() {
+    return dict.expressions[key] ?? dict.expressions.normal;
+  },
+}));
 
 export function expressionLabel(key: Expression): string {
-  return EXPRESSIONS.find((e) => e.key === key)?.label ?? dict.expressions.normal;
+  return dict.expressions[key] ?? dict.expressions.normal;
 }
 
 // Pastel grounds for initial-letter icons (appearance.avatar), picked
@@ -59,6 +68,7 @@ export const Avatar = memo(function Avatar({
   size?: number;
   avatar?: AvatarInfo | null;
 }) {
+  useLocale();
   const index = Math.max(
     0,
     EXPRESSIONS.findIndex((e) => e.key === expression),

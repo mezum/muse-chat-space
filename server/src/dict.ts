@@ -1,6 +1,6 @@
 // Strings the server itself needs: fallback names it stores or compares
 // against, and the fixed sticker-tab names it reserves. This is the
-// server-side counterpart of client/src/dict.ts, which owns every
+// server-side counterpart of client/src/dict/, which owns every
 // user-visible sentence (the server sends message codes for those; see
 // message-codes.ts). AI-facing instruction text lives in prompts.ts
 // instead — prompts are read by a model, these strings are data.
@@ -51,13 +51,80 @@ export const serverDict = {
   viaPartnerLabel: (partnerName: string) => `${partnerName}経由`,
 
   // Fixed sticker-picker tabs, reserved so no category can take these
-  // names. Must match client/src/dict.ts (sticker.other / sticker.all /
-  // sticker.recentTab) exactly.
-  fixedStickerTabs: {
-    other: "その他",
-    all: "全部",
-    recentTab: (shortName: string) => `${shortName}が最近使用`,
-  },
+  // names. One entry per shipped client language, because the tab
+  // label a user sees (and might try to reuse as a category) depends
+  // on their device language. Each entry must match that language's
+  // client/src/dict/<locale>.ts (sticker.other / sticker.all /
+  // sticker.recentTab) exactly; when adding a dictionary file, add
+  // its entry here too.
+  fixedStickerTabs: [
+    // ja
+    {
+      other: "その他",
+      all: "全部",
+      recentTab: (shortName: string) => `${shortName}が最近使用`,
+    },
+    // en
+    {
+      other: "Other",
+      all: "All",
+      recentTab: (shortName: string) => `Recently used by ${shortName}`,
+    },
+    // es
+    {
+      other: "Otros",
+      all: "Todos",
+      recentTab: (shortName: string) => `Recientes de ${shortName}`,
+    },
+    // fr
+    {
+      other: "Autres",
+      all: "Tout",
+      recentTab: (shortName: string) => `Récents de ${shortName}`,
+    },
+    // de
+    {
+      other: "Sonstige",
+      all: "Alle",
+      recentTab: (shortName: string) => `Zuletzt von ${shortName}`,
+    },
+    // it
+    {
+      other: "Altri",
+      all: "Tutti",
+      recentTab: (shortName: string) => `${shortName}: usati di recente`,
+    },
+    // pt
+    {
+      other: "Outros",
+      all: "Todos",
+      recentTab: (shortName: string) => `${shortName}: usados recentemente`,
+    },
+    // zh
+    {
+      other: "其他",
+      all: "全部",
+      recentTab: (shortName: string) => `${shortName}最近使用`,
+    },
+    // ko
+    {
+      other: "기타",
+      all: "전부",
+      recentTab: (shortName: string) => `${shortName} 최근 사용`,
+    },
+    // hi
+    {
+      other: "अन्य",
+      all: "सभी",
+      recentTab: (shortName: string) => `${shortName} ने हाल में इस्तेमाल किया`,
+    },
+    // ms
+    {
+      other: "Lain-lain",
+      all: "Semua",
+      recentTab: (shortName: string) => `Baru digunakan oleh ${shortName}`,
+    },
+  ],
 
   // Honorifics stripped when deriving a member's short name (the base
   // of their 最近使用 tab) from their display name.

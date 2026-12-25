@@ -1,7 +1,7 @@
 // Messages and prompts handed to an AI: task text for a partner Muse,
 // inference prompts, and the action descriptions an AI reads before
 // calling an action. Display text for people lives in
-// client/src/dict.ts instead; the server returns message codes for
+// client/src/dict/<locale>.ts instead; the server returns message codes for
 // that (see message-codes.ts), and strings the server stores or
 // compares against (fallback names, reserved tab names) live in
 // server/src/dict.ts. Values that vary per call (names, request ids,
@@ -30,8 +30,8 @@ export const EXPRESSION_KEYS: ExpressionKey[] = [
 ];
 
 // Expression names for AI-facing text only (the icon format spec handed
-// to the partner Muse). The client has its own copy in dict.ts
-// (expressions) for display; keep the two in step when rewording.
+// to the partner Muse). The client has its own copy in
+// dict/<locale>.ts (expressions) for display.
 export const EXPRESSION_LABELS: Record<ExpressionKey, string> = {
   normal: "ふつう",
   smile: "にっこり",
