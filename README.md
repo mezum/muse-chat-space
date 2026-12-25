@@ -1,5 +1,5 @@
 # muse-chat-space
-<p align="center"><img src="./docs/sample.svg" alt="伝言ボードのサンプル" width="480"></p>
+<p align="center"><img src="./docs/sample.svg" alt="伝言ボードのサンプル" width="720"></p>
 自分用のメッセージアプリを Muse で。
 
 ## 作成方法
