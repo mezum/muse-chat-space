@@ -1,0 +1,134 @@
+@import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap');
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+}
+
+:root {
+  color-scheme: light dark;
+  /* Day: the same faint-orange monotone as the night theme below, in
+     light warm tints — a pale orange-tan wall, near-white warm notes,
+     deep warm-brown text — with high contrast throughout (body text is
+     roughly 15:1 on the notes, secondary text 6:1 or better). */
+  --bg: #f5eadb;
+  --wall-text: #2e1f13;
+  --wall-dim: #6a513c;
+  --surface: #fffaf3;
+  --surface-alt: #f8ecdb;
+  --text: #2e1f13;
+  --dim: #6d563f;
+  --border: #dfc8a9;
+  --accent: #b85510;
+  --on-accent: #ffffff;
+  --crystal: #a34d0a;
+  --on-crystal: #ffffff;
+  /* My own bubble: a warm tan in both modes, so the orange stays a tint
+     rather than a full block; the accent orange remains on the send
+     button, rings, and pin/seen marks. */
+  --mine-surface: #efcf9f;
+  --on-mine: #2e1f13;
+  --mine-pin: #8f4308;
+  --heart: #c7431d;
+  --on-heart: #ffffff;
+  --danger: #b3261e;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-alt);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Night: a warm monotone — charcoal and warm greys with just a hint
+       of orange — and high contrast throughout (body text is roughly
+       14:1 on the notes, secondary text 9:1 or better). */
+    --bg: #161210;
+    --wall-text: #fff7ed;
+    --wall-dim: #d9c3ab;
+    --surface: #2b2320;
+    --surface-alt: #3d322b;
+    --text: #fff7ed;
+    --dim: #dec9b2;
+    --border: #6b5847;
+    --accent: #ff9440;
+    --on-accent: #241105;
+    --crystal: #ffb26b;
+    --on-crystal: #2a1608;
+    --mine-surface: #5c4633;
+    --on-mine: #fff7ed;
+    --mine-pin: #ffb37a;
+    --heart: #ff7a59;
+    --on-heart: #2a0f08;
+    --danger: #ffa08a;
+  }
+}
+
+.font-display {
+  font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+}
+
+body {
+  font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+
+/* Sticker picker: a page/preview arriving from the swipe direction. */
+@keyframes sticker-enter-next {
+  from {
+    opacity: 0.35;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes sticker-enter-prev {
+  from {
+    opacity: 0.35;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.sticker-enter-next {
+  animation: sticker-enter-next 180ms ease-out;
+}
+
+.sticker-enter-prev {
+  animation: sticker-enter-prev 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticker-enter-next,
+  .sticker-enter-prev {
+    animation: none;
+  }
+}
+
+/* Phone tap targets: at least 36px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}

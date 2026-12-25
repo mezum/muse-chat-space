@@ -1,0 +1,1341 @@
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  SafeAreaTopScrim,
+  setFailureNoticeText,
+  useSpaceViewer,
+} from "@hatch/space-sdk/client";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import {
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Heart,
+  Home,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  PinOff,
+  Send,
+  Settings,
+  Sticker as StickerIcon,
+  Trash2,
+  User,
+  Users,
+} from "lucide-react";
+import type { Actions } from "../../server/src/actions";
+import { api, type ApiResponse } from "./api";
+import { Avatar, ExpressionPicker, expressionLabel, type Expression } from "./Avatar";
+import {
+  StickerPicker,
+  prepareStickerFile,
+  type PreparedSticker,
+} from "./StickerPicker";
+import { ProfileSettings } from "./ProfileSettings";
+
+const FIELDS = actionFields<typeof Actions>();
+
+const HIDE_SEEN_STORAGE_KEY = "message-board:hide-seen";
+
+setFailureNoticeText((_error, message) =>
+  /[぀-ヿ一-鿿]/.test(message) ? message : "うまくいきませんでした。もう一度試してください。",
+);
+
+type Board = ApiResponse<typeof api, "listBoard">;
+type Note = Board["messages"][number];
+
+// Short label for aria text and the pinned list, where a sticker message
+// has no body to quote.
+function noteLabel(note: Note): string {
+  return note.sticker ? "ステッカー" : note.body.slice(0, 20);
+}
+
+function timeLabel(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function dayKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (dayKey(iso) === dayKey(today.toISOString())) return "今日";
+  if (dayKey(iso) === dayKey(yesterday.toISOString())) return "昨日";
+  const weekday = d.toLocaleDateString("ja-JP", { weekday: "short" });
+  const base = `${d.getMonth() + 1}月${d.getDate()}日（${weekday}）`;
+  return d.getFullYear() === today.getFullYear() ? base : `${d.getFullYear()}年${base}`;
+}
+
+export function App() {
+  const queryClient = useQueryClient();
+  // Not displayed, but subscribing keeps this page refetching when someone
+  // else posts or reacts.
+  useSpaceViewer();
+  // Poll the board while the page is open so other people's messages (and
+  // pin changes, which come from the same list) appear without reopening.
+  // The icon-request status in the profile settings (初期状態 / 依頼中 /
+  // 生成中: m/8 / 差替中 / 差替済) rides this same poll — at 15 seconds it is
+  // already more frequent than the roughly-a-minute refresh asked for,
+  // so no separate progress fetch is added. This is only a database
+  // read — no model tokens are spent — so a short interval is fine.
+  // TanStack Query pauses the interval while the tab is hidden and
+  // refetches on focus/return, and the composer, editing, and settings
+  // input/popup state lives outside this query, so polling never
+  // disturbs typing or resets scroll.
+  const board = useQuery({
+    queryKey: ["board"],
+    queryFn: () => api.listBoard({}),
+    refetchInterval: 15_000,
+  });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["board"] });
+
+  const [notice, setNotice] = useState("");
+  // Stable identity so memoized message bubbles are not invalidated by it.
+  const onError = useCallback((error: unknown) => {
+    const message = error instanceof Error ? error.message : "";
+    setNotice(/[぀-ヿ一-鿿]/.test(message) ? message : "うまくいきませんでした。もう一度試してください。");
+  }, []);
+
+  // Composer state
+  const [body, setBody] = useState("");
+  const [expression, setExpression] = useState<Expression>("normal");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [bodyError, setBodyError] = useState("");
+
+  // Hide seen/done by default; remember the last choice on this device.
+  const [hideSeen, setHideSeen] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(HIDE_SEEN_STORAGE_KEY);
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HIDE_SEEN_STORAGE_KEY, hideSeen ? "1" : "0");
+    } catch {
+      // Storage unavailable (private mode etc.): the toggle still works
+      // for this visit, it just won't be remembered.
+    }
+  }, [hideSeen]);
+  const [pinnedOpen, setPinnedOpen] = useState(false);
+  // The gear button opens a small popup menu (プロフィール編集 /
+  // メンバーリスト); picking one opens that popup alone.
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [settingsView, setSettingsView] = useState<"profile" | "members" | null>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsMenuRef = useRef<HTMLDivElement>(null);
+  // The gear menu closes on an outside tap, Escape, or picking an item.
+  useEffect(() => {
+    if (!settingsMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (settingsMenuRef.current?.contains(event.target as Node)) return;
+      if (settingsButtonRef.current?.contains(event.target as Node)) return;
+      setSettingsMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSettingsMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [settingsMenuOpen]);
+  const [highlightId, setHighlightId] = useState<number | null>(null);
+
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  // A tap outside the sticker panel dismisses it whole; the click that
+  // tap would otherwise land on a message button is swallowed.
+  const suppressOutsideClickUntilRef = useRef(0);
+  const outsideTapRef = useRef<{ id: number; x: number; y: number; at: number } | null>(
+    null,
+  );
+  const prevBottomHeightRef = useRef<number | null>(null);
+  const prevStickerOpenRef = useRef(false);
+  const nearBottomRef = useRef(true);
+  const firstLoadRef = useRef(true);
+  const lastCountRef = useRef(0);
+
+  const add = useMutation({
+    mutationFn: () => api.addMessage({ body: body.trim(), expression }),
+    onSuccess: (result) => {
+      setBody("");
+      setExpression("normal");
+      setPickerOpen(false);
+      setStickerOpen(false);
+      setBodyError("");
+      setNotice(
+        result.notified
+          ? "重要なメッセージとして、発言者以外の皆に内容と一緒に通知しました。"
+          : "",
+      );
+      nearBottomRef.current = true;
+    },
+    onError,
+    onSettled: invalidate,
+  });
+
+  // Uploading a sticker posts it right away and then auto-tags it in the
+  // background on the server, so the picker closes as soon as the upload
+  // starts and the tags are reported here when they land. This mutation
+  // lives in App (not the picker) so it survives the picker closing.
+  const uploadSticker = useMutation({
+    mutationFn: (args: { prepared: PreparedSticker; expression: Expression }) =>
+      api.uploadSticker({ ...args.prepared, expression: args.expression }),
+    onSuccess: (result) => {
+      setNotice(
+        result.categoryNames.length > 0
+          ? `ステッカーを貼りました。カテゴリ: ${result.categoryNames.join("、")}`
+          : "ステッカーを貼りました。カテゴリは「その他」に入っています。",
+      );
+    },
+    onError,
+    onSettled: () => {
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["stickers"] });
+    },
+  });
+  const onUploadSticker = (prepared: PreparedSticker) => {
+    setStickerOpen(false);
+    setNotice("ステッカーをアップロード中…");
+    nearBottomRef.current = true;
+    uploadSticker.mutate({ prepared, expression });
+    setExpression("normal");
+  };
+  const onStickerSent = () => {
+    setStickerOpen(false);
+    setExpression("normal");
+    setNotice("");
+    nearBottomRef.current = true;
+  };
+
+  // まとめて追加: several images go into the shared library only —
+  // nothing is posted — each auto-tagged on the server. The loop lives
+  // here (like the single upload above) so closing the panel does not
+  // stop it; progress shows in the panel button and the notice, and
+  // the sticker list refreshes as each one lands.
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
+  const bulkRunningRef = useRef(false);
+  const onBulkUploadStickers = async (files: File[]) => {
+    if (bulkRunningRef.current || files.length === 0) return;
+    const batch = files.slice(0, 50);
+    bulkRunningRef.current = true;
+    setBulkProgress({ done: 0, total: batch.length });
+    setNotice(
+      files.length > batch.length
+        ? `一度に50枚までです。最初の50枚を追加中… 0/${batch.length}枚`
+        : `ステッカーを追加中… 0/${batch.length}枚`,
+    );
+    let added = 0;
+    let reused = 0;
+    let failed = 0;
+    for (const [index, file] of batch.entries()) {
+      try {
+        const prepared = await prepareStickerFile(file);
+        const result = await api.addStickerToLibrary(prepared);
+        if (result.reused) reused += 1;
+        else added += 1;
+        queryClient.invalidateQueries({ queryKey: ["stickers"] });
+      } catch {
+        failed += 1;
+      }
+      const done = index + 1;
+      setBulkProgress({ done, total: batch.length });
+      if (done < batch.length) setNotice(`ステッカーを追加中… ${done}/${batch.length}枚`);
+    }
+    bulkRunningRef.current = false;
+    setBulkProgress(null);
+    queryClient.invalidateQueries({ queryKey: ["stickers"] });
+    const parts: string[] = [];
+    if (added > 0) parts.push(`${added}枚を追加しました`);
+    if (reused > 0) parts.push(`${reused}枚は既存でした`);
+    if (failed > 0) parts.push(`${failed}枚は追加できませんでした`);
+    setNotice(
+      added + reused > 0
+        ? `${parts.join("。")}。自動で分類済みです。`
+        : "追加できませんでした。別の画像で試してください。",
+    );
+  };
+
+  // A shared user appearing for the first time has no profile yet:
+  // create it once (display name from the system name; partner name and
+  // icons generated) so they and their partner show up properly.
+  const ensureProfile = useMutation({
+    mutationFn: () => api.ensureMyProfile({}),
+    onSuccess: (result) => {
+      if (result.created) {
+        setNotice(
+          `${result.profile.displayName}と相方の${result.profile.partnerName}で参加しました。名前やアイコンは設定から変えられます。`,
+        );
+      }
+    },
+    onError,
+    onSettled: invalidate,
+  });
+  const ensureTriedForRef = useRef<string | null>(null);
+  const meForEnsure = board.data?.me;
+  useEffect(() => {
+    if (!meForEnsure?.needsSetup || !meForEnsure.accountKey) return;
+    if (ensureTriedForRef.current === meForEnsure.accountKey) return;
+    ensureTriedForRef.current = meForEnsure.accountKey;
+    setNotice("はじめまして。名前とアイコンを準備しています…");
+    ensureProfile.mutate();
+    // ensureProfile is a fresh mutation object each render; the ref
+    // guard above is what makes this run once per account.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meForEnsure?.needsSetup, meForEnsure?.accountKey]);
+
+  const submit = (event?: FormEvent, fromPanel = false) => {
+    event?.preventDefault();
+    if (!body.trim()) {
+      setBodyError("メッセージを書いてから送ってください。");
+      // The composer (and its error line) is hidden while the sticker
+      // panel is open, so say it in the notice above the panel instead.
+      if (fromPanel) setNotice("メッセージを書いてから送ってください。");
+      return;
+    }
+    if (!add.isPending) add.mutate();
+  };
+
+  const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    // IME composition Enter must not send or break the line.
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    // Ctrl/Cmd+Enter always sends.
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      submit();
+      return;
+    }
+    // Enter alone always makes a new line. On a desktop keyboard
+    // Shift+Enter sends; on a touch keyboard there is no Shift+Enter, so
+    // sending is the send button's job.
+    const touchKeyboard = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    if (event.shiftKey && !touchKeyboard) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  const me = board.data?.me;
+  const canWrite = me?.canWrite ?? false;
+
+  // Chat order: oldest at the top, newest at the bottom.
+  const allNotes = useMemo(
+    () => [...(board.data?.messages ?? [])].sort((a, b) => a.id - b.id),
+    [board.data],
+  );
+  const pinnedNotes = useMemo(
+    () => allNotes.filter((n) => n.pinned).reverse(),
+    [allNotes],
+  );
+  // Optionally hide the messages I have marked 見たよ — including my own,
+  // where the same mark reads 完了.
+  const meKey = me?.key ?? "";
+  const iSawNote = (n: Note) => n.seenBy.some((r) => r.key === meKey);
+  const notes = useMemo(
+    () => allNotes.filter((n) => !hideSeen || !n.seenBy.some((r) => r.key === meKey)),
+    [allNotes, hideSeen, meKey],
+  );
+
+  // Keep the newest message in view: on first load, after sending, and when a
+  // new message arrives while already reading near the bottom.
+  useEffect(() => {
+    const el = timelineRef.current;
+    if (!el || !board.data) return;
+    const grew = allNotes.length > lastCountRef.current;
+    lastCountRef.current = allNotes.length;
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
+      el.scrollTop = el.scrollHeight;
+    } else if (grew && nearBottomRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+  }, [board.data, allNotes.length]);
+
+  useEffect(() => {
+    const el = timelineRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [hideSeen]);
+
+  // Opening the sticker panel shrinks the timeline from below, which
+  // would hide the messages at its bottom edge behind the panel; closing
+  // it grows the timeline again. Scroll the log by exactly the height
+  // the bottom area gained or lost, so the message at the bottom edge
+  // stays at the bottom edge either way. Runs after every render so the
+  // remembered height is always the previous render's; only a sticker
+  // panel toggle moves the scroll position.
+  useLayoutEffect(() => {
+    const bottom = bottomRef.current;
+    if (!bottom) return;
+    const height = bottom.offsetHeight;
+    const prevHeight = prevBottomHeightRef.current;
+    if (prevHeight !== null && prevStickerOpenRef.current !== stickerOpen) {
+      const timeline = timelineRef.current;
+      if (timeline) timeline.scrollTop += height - prevHeight;
+    }
+    prevBottomHeightRef.current = height;
+    prevStickerOpenRef.current = stickerOpen;
+  });
+
+  // While the sticker panel is open, tapping outside it (the log, the
+  // header) dismisses the whole panel at once — the panel's own close
+  // button only steps back one level, and swiping down from the panel
+  // top does the same from inside. A tap is a short press that stays
+  // put: scrolling the log (the browser cancels the pointer stream, or
+  // the finger moves), a long press (text selection), and a second
+  // finger all leave the panel open. Form fields are exempt so tapping
+  // into a message being edited still focuses it. The click the tap
+  // would otherwise land on a message button is swallowed.
+  const outsideTapHandlers = {
+    onPointerDown: (event: ReactPointerEvent) => {
+      if (!stickerOpen) return;
+      if (outsideTapRef.current && outsideTapRef.current.id !== event.pointerId) {
+        // A second finger: not a tap.
+        outsideTapRef.current = null;
+        return;
+      }
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const target = event.target as HTMLElement;
+      if (target.closest("[data-sticker-panel]")) return;
+      if (target.closest("input, textarea, select, [contenteditable]")) return;
+      outsideTapRef.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        at: Date.now(),
+      };
+    },
+    onPointerMove: (event: ReactPointerEvent) => {
+      const start = outsideTapRef.current;
+      if (!start || event.pointerId !== start.id) return;
+      if (
+        Math.abs(event.clientX - start.x) > 12 ||
+        Math.abs(event.clientY - start.y) > 12
+      ) {
+        outsideTapRef.current = null;
+      }
+    },
+    onPointerUp: (event: ReactPointerEvent) => {
+      const start = outsideTapRef.current;
+      outsideTapRef.current = null;
+      if (!start || event.pointerId !== start.id) return;
+      if (
+        Date.now() - start.at > 600 ||
+        Math.abs(event.clientX - start.x) > 12 ||
+        Math.abs(event.clientY - start.y) > 12
+      ) {
+        return;
+      }
+      suppressOutsideClickUntilRef.current = Date.now() + 400;
+      setStickerOpen(false);
+    },
+    onPointerCancel: () => {
+      outsideTapRef.current = null;
+    },
+    onClickCapture: (event: ReactMouseEvent) => {
+      if (Date.now() < suppressOutsideClickUntilRef.current) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+  };
+
+  const jumpTo = (note: Note) => {
+    setPinnedOpen(false);
+    if (hideSeen && iSawNote(note)) setHideSeen(false);
+    setHighlightId(note.id);
+    window.setTimeout(() => {
+      document
+        .getElementById(`note-${note.id}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 60);
+    window.setTimeout(() => setHighlightId(null), 2400);
+  };
+
+  const latestPinned = pinnedNotes[0];
+
+  return (
+    <div {...outsideTapHandlers} className="flex h-dvh flex-col bg-[var(--bg)]">
+      <SafeAreaTopScrim backgroundColor="var(--bg)" />
+
+      <header className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-4 pb-2">
+        {/* Title and the two icon-only controls share one row: the title
+            keeps the flexible width (truncating rather than pushing the
+            buttons onto a second line) and the buttons stay pinned to
+            the right end at a fixed size. */}
+        <div className="flex items-center gap-2">
+          <h1 className="font-display flex min-w-0 flex-1 items-center gap-2 text-xl font-black text-[var(--wall-text)]">
+            <Home size={21} aria-hidden className="shrink-0 text-[var(--accent)]" />
+            <span className="truncate">伝言ボード</span>
+          </h1>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {me?.canManageProfile &&
+              me.profile &&
+              !(me.isAgent && !me.profile.partnerCanSpeak) && (
+                // The gear opens a small popup menu right below it;
+                // each item opens its own popup. Pointer-downs here
+                // don't count as outside taps for the sticker panel,
+                // so picking an item isn't swallowed by that logic.
+                <div
+                  className="relative shrink-0"
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <button
+                    ref={settingsButtonRef}
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={settingsMenuOpen}
+                    aria-label="設定"
+                    title="設定"
+                    onClick={() => setSettingsMenuOpen((v) => !v)}
+                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+                      settingsMenuOpen
+                        ? "bg-[var(--wall-text)] text-[var(--bg)]"
+                        : "bg-[var(--surface)] text-[var(--wall-text)] ring-1 ring-[var(--border)]/60"
+                    }`}
+                  >
+                    <Settings size={18} aria-hidden />
+                  </button>
+                  {settingsMenuOpen && (
+                    <div
+                      ref={settingsMenuRef}
+                      role="menu"
+                      aria-label="設定メニュー"
+                      className="absolute top-full right-0 z-50 mt-1.5 w-52 overflow-hidden rounded-2xl bg-[var(--surface)] py-1.5 shadow-lg ring-1 ring-[var(--border)]"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        autoFocus
+                        onClick={() => {
+                          setSettingsMenuOpen(false);
+                          setSettingsView("profile");
+                        }}
+                        className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                      >
+                        <User size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                        プロフィール編集
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setSettingsMenuOpen(false);
+                          setSettingsView("members");
+                        }}
+                        className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                      >
+                        <Users size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                        メンバーリスト
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            <button
+              type="button"
+              aria-label="見た・完了を隠す"
+              aria-pressed={hideSeen}
+              title={
+                hideSeen
+                  ? "見た・完了を隠す（現在：隠しています）"
+                  : "見た・完了を隠す（現在：表示しています）"
+              }
+              onClick={() => setHideSeen((v) => !v)}
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
+                hideSeen
+                  ? "bg-[var(--wall-text)] text-[var(--bg)]"
+                  : "bg-[var(--surface)] text-[var(--wall-text)] ring-1 ring-[var(--border)]/60"
+              }`}
+            >
+              {hideSeen ? (
+                <EyeOff size={18} aria-hidden />
+              ) : (
+                <Eye size={18} aria-hidden />
+              )}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {latestPinned && (
+        <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-2">
+          <div className="overflow-hidden rounded-xl bg-[var(--surface)] shadow">
+            <button
+              type="button"
+              aria-expanded={pinnedOpen}
+              onClick={() => setPinnedOpen((v) => !v)}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left"
+            >
+              <Pin size={15} aria-hidden className="shrink-0 text-[var(--crystal)]" />
+              <span className="shrink-0 text-xs font-black text-[var(--crystal)]">
+                ピン留め{pinnedNotes.length > 1 ? ` ${pinnedNotes.length}件` : ""}
+              </span>
+              <Avatar
+                label={latestPinned.authorLabel}
+                expression={latestPinned.expression}
+                size={32}
+                avatar={latestPinned.authorAvatar}
+              />
+              <span className="min-w-0 flex-1 truncate text-sm text-[var(--text)]">
+                <span className="font-bold">{latestPinned.authorLabel}：</span>
+                {latestPinned.sticker ? "ステッカー" : latestPinned.body}
+              </span>
+              <ChevronDown
+                size={16}
+                aria-hidden
+                className={`shrink-0 text-[var(--dim)] transition-transform ${pinnedOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {pinnedOpen && (
+              <ul className="border-t border-dashed border-[var(--border)]">
+                {pinnedNotes.map((note) => (
+                  <li key={note.id}>
+                    <button
+                      type="button"
+                      onClick={() => jumpTo(note)}
+                      className="flex w-full items-baseline gap-2 px-3 py-2 text-left hover:bg-[var(--surface-alt)]"
+                    >
+                      <span className="shrink-0 text-xs font-bold text-[var(--dim)]">
+                        {dayLabel(note.createdAt)} {timeLabel(note.createdAt)}
+                      </span>
+                      <span className="min-w-0 flex-1 text-sm break-words text-[var(--text)]">
+                        <span className="font-bold">{note.authorLabel}：</span>
+                        {note.sticker ? "ステッカー" : note.body}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div
+        ref={timelineRef}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <main aria-label="メッセージ" className="mx-auto w-full max-w-3xl px-4 pt-1 pb-4">
+          {board.isPending && (
+            <p className="py-10 text-center text-sm text-[var(--wall-dim)]">メッセージを集めています…</p>
+          )}
+          {board.error && (
+            <div className="rounded-[var(--radius)] bg-[var(--surface)] p-5 text-center shadow">
+              <p className="text-sm font-bold text-[var(--text)]">
+                {board.error instanceof Error &&
+                /[぀-ヿ一-鿿]/.test(board.error.message)
+                  ? board.error.message
+                  : "ボードを開けませんでした。少し待って、もう一度試してください。"}
+              </p>
+              <button
+                type="button"
+                onClick={() => board.refetch()}
+                className="mt-3 rounded-full bg-[var(--accent)] px-5 py-2 font-bold text-[var(--on-accent)]"
+              >
+                もう一度開く
+              </button>
+            </div>
+          )}
+          {board.data && notes.length === 0 && (
+            <div className="rounded-[var(--radius)] border-2 border-dashed border-[var(--wall-dim)]/50 p-8 text-center">
+              <p className="font-display text-lg font-bold text-[var(--wall-text)]">
+                {allNotes.length === 0
+                  ? canWrite
+                    ? "まだメッセージがありません"
+                    : "このボードのメンバーだけが見られます"
+                  : "表示するメッセージはありません"}
+              </p>
+              <p className="mt-1 text-sm text-[var(--wall-dim)]">
+                {allNotes.length === 0
+                  ? canWrite
+                    ? "下の入力欄から最初のひとことを送ってみましょう。みんなの相方も、ここに書き込めます。"
+                    : "共有されたメンバーか、その相方のMuseから開くと、メッセージが見られます。"
+                  : "右上の目のボタンを押すと、隠したメッセージも表示されます。"}
+              </p>
+            </div>
+          )}
+          <ol className="flex flex-col">
+            {notes.map((note, index) => {
+              const prev = notes[index - 1];
+              const newDay = !prev || dayKey(prev.createdAt) !== dayKey(note.createdAt);
+              const grouped =
+                !!prev &&
+                !newDay &&
+                prev.authorKey === note.authorKey &&
+                new Date(note.createdAt).getTime() - new Date(prev.createdAt).getTime() <
+                  5 * 60 * 1000;
+              return (
+                <li key={note.id} id={`note-${note.id}`} className={grouped ? "mt-1" : "mt-4"}>
+                  {newDay && (
+                    <div className="mb-3 flex items-center gap-3">
+                      <span className="h-px flex-1 bg-[var(--wall-dim)]/40" />
+                      <span className="rounded-full bg-[var(--surface)]/80 px-3 py-0.5 text-xs font-bold text-[var(--wall-dim)]">
+                        {dayLabel(note.createdAt)}
+                      </span>
+                      <span className="h-px flex-1 bg-[var(--wall-dim)]/40" />
+                    </div>
+                  )}
+                  <MessageBubble
+                    note={note}
+                    grouped={grouped}
+                    highlighted={highlightId === note.id}
+                    meKey={me?.key ?? ""}
+                    isOwner={me?.isOwner ?? false}
+                    canWrite={canWrite}
+                    onError={onError}
+                    onNotice={setNotice}
+                  />
+                </li>
+              );
+            })}
+          </ol>
+        </main>
+      </div>
+
+      <div
+        ref={bottomRef}
+        className="shrink-0 border-t border-[var(--wall-dim)]/25 bg-[var(--bg)]"
+      >
+        <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-safe">
+          {notice && (
+            <p role="status" className="pb-1.5 text-sm font-bold text-[var(--wall-text)]">
+              {notice}
+            </p>
+          )}
+          {!board.data ? null : me?.isAgent && me.profile && !me.profile.partnerCanSpeak ? (
+            <p className="pb-3 text-sm text-[var(--wall-text)]">
+              相方の発言はオフになっています。{me.profile.displayName}
+              が設定でオンにすると喋れます。
+            </p>
+          ) : canWrite ? (
+            stickerOpen && me ? (
+              // While the sticker panel is open the composer row is hidden;
+              // the panel carries the expression, upload, and send buttons
+              // in its own footer instead. The typed body is kept as-is.
+              <div className="pb-2">
+                <StickerPicker
+                  meLabel={me.label}
+                  meAvatar={me.avatar}
+                  meAccountKey={me.accountKey}
+                  expression={expression}
+                  onExpressionChange={setExpression}
+                  uploading={uploadSticker.isPending}
+                  bulkProgress={bulkProgress}
+                  sendingMessage={add.isPending}
+                  canSendMessage={body.trim().length > 0}
+                  onSendMessage={() => submit(undefined, true)}
+                  onUpload={onUploadSticker}
+                  onBulkUpload={(files) => void onBulkUploadStickers(files)}
+                  onSent={onStickerSent}
+                  onClose={() => setStickerOpen(false)}
+                  onNotice={setNotice}
+                  onError={onError}
+                />
+              </div>
+            ) : (
+              <form onSubmit={submit} className="pb-2">
+                {pickerOpen && me && (
+                  <div className="mb-2">
+                    <p className="mb-1.5 px-1 text-xs font-black text-[var(--wall-text)]">
+                      {me.label}の表情を選ぶ
+                    </p>
+                    <ExpressionPicker
+                      label={me.label}
+                      avatar={me.avatar}
+                      value={expression}
+                      onPick={(picked) => {
+                        setExpression(picked);
+                        setPickerOpen(false);
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="flex items-end gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={pickerOpen}
+                    aria-label={`表情を選ぶ（いまは「${expressionLabel(expression)}」）`}
+                    onClick={() => setPickerOpen((v) => !v)}
+                    className={`shrink-0 rounded-[32%] transition ${
+                      pickerOpen ? "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]" : ""
+                    }`}
+                  >
+                    <Avatar
+                      label={me?.label ?? ""}
+                      expression={expression}
+                      size={55}
+                      avatar={me?.avatar}
+                    />
+                  </button>
+                  <label htmlFor="note-body" className="sr-only">
+                    メッセージ
+                  </label>
+                  <div className="relative min-w-0 flex-1">
+                    <textarea
+                      {...FIELDS.addMessage.body}
+                      id="note-body"
+                      value={body}
+                      onChange={(event) => {
+                        setBody(event.target.value);
+                        if (event.target.value.trim()) setBodyError("");
+                      }}
+                      onKeyDown={onComposerKeyDown}
+                      rows={Math.min(4, Math.max(1, body.split("\n").length))}
+                      placeholder="メッセージを入力"
+                      className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-2.5 pr-12 pl-3.5 text-base text-[var(--text)] shadow-sm placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
+                    />
+                    {/* Inside the input's bottom-right corner. A one-line
+                        input is 46px tall (24px line + 20px padding + 2px
+                        border), so a 38px button 4px from the bottom sits
+                        exactly centred until the text wraps or breaks,
+                        when it stays in the corner. */}
+                    <button
+                      type="button"
+                      aria-expanded={stickerOpen}
+                      aria-label="ステッカーを選ぶ"
+                      onClick={() => {
+                        setPickerOpen(false);
+                        setStickerOpen(true);
+                      }}
+                      className="absolute right-1 bottom-1 flex h-[38px] w-[38px] items-center justify-center rounded-full text-[var(--dim)] transition hover:bg-[var(--surface-alt)] hover:text-[var(--accent)]"
+                    >
+                      <StickerIcon size={21} aria-hidden />
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={add.isPending}
+                    aria-label="メッセージを送る"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow transition hover:brightness-105 disabled:opacity-50"
+                  >
+                    <Send size={19} aria-hidden />
+                  </button>
+                </div>
+                {bodyError ? (
+                  <p role="alert" className="mt-1 text-sm font-bold text-[var(--danger)]">
+                    {bodyError}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-[var(--wall-dim)]">
+                    アイコンをタップすると表情変更。Shift + Enter で送信。
+                  </p>
+                )}
+              </form>
+            )
+          ) : (
+            <p className="pb-3 text-sm text-[var(--wall-text)]">
+              ここには書き込めません。このボードのメンバーとして開くと、メッセージを送れます。
+            </p>
+          )}
+        </div>
+      </div>
+
+      {settingsView && me?.profile && board.data && (
+        <ProfileSettings
+          view={settingsView}
+          profile={me.profile}
+          members={board.data.members}
+          isAgent={me.isAgent}
+          onClose={() => setSettingsView(null)}
+          onNotice={setNotice}
+          onError={onError}
+        />
+      )}
+    </div>
+  );
+}
+
+interface MessageBubbleProps {
+  note: Note;
+  grouped: boolean;
+  highlighted: boolean;
+  meKey: string;
+  isOwner: boolean;
+  canWrite: boolean;
+  onError: (error: unknown) => void;
+  onNotice: (text: string) => void;
+}
+
+// A refetch hands every bubble a fresh note object, so identity comparison
+// would re-render all (up to 200) bubbles on any change. Compare the fields
+// the bubble actually shows instead; onError/onNotice are stable callbacks.
+function samePeople(
+  a: { key: string; label: string }[],
+  b: { key: string; label: string }[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((person, i) => person.key === b[i]?.key && person.label === b[i]?.label)
+  );
+}
+
+function messageBubblePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): boolean {
+  const a = prev.note;
+  const b = next.note;
+  return (
+    prev.grouped === next.grouped &&
+    prev.highlighted === next.highlighted &&
+    prev.meKey === next.meKey &&
+    prev.isOwner === next.isOwner &&
+    prev.canWrite === next.canWrite &&
+    a.id === b.id &&
+    a.body === b.body &&
+    a.sticker?.id === b.sticker?.id &&
+    a.sticker?.url === b.sticker?.url &&
+    a.expression === b.expression &&
+    a.pinned === b.pinned &&
+    a.authorKey === b.authorKey &&
+    a.authorLabel === b.authorLabel &&
+    a.authorAvatar.kind === b.authorAvatar.kind &&
+    a.authorAvatar.url === b.authorAvatar.url &&
+    a.authorAvatar.builtinLabel === b.authorAvatar.builtinLabel &&
+    a.actorLabel === b.actorLabel &&
+    a.createdAt === b.createdAt &&
+    samePeople(a.seenBy, b.seenBy) &&
+    samePeople(a.hearts, b.hearts)
+  );
+}
+
+const MessageBubble = memo(function MessageBubble({
+  note,
+  grouped,
+  highlighted,
+  meKey,
+  isOwner,
+  canWrite,
+  onError,
+  onNotice,
+}: MessageBubbleProps) {
+  const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["board"] });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(note.body);
+  const [draftExpression, setDraftExpression] = useState<Expression>(note.expression);
+  const [editPickerOpen, setEditPickerOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // Meatball menu (pin / edit / delete), positioned fixed so it can flip
+  // upward near the bottom of the timeline instead of being clipped.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ left: number; top?: number; bottom?: number }>({
+    left: 0,
+  });
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const mine = note.authorKey === meKey;
+  const iSaw = note.seenBy.some((r) => r.key === meKey);
+  const iHearted = note.hearts.some((r) => r.key === meKey);
+  // The same toggle reads 見たよ on someone else's message and 完了 on my
+  // own — for the author it is a done/check mark, not a read receipt.
+  const seenToggleLabel = mine ? "完了" : "見たよ";
+  // Likewise in the receipt line: the author's own mark shows as 完了済み,
+  // everyone else's as 見たよ, whoever is looking.
+  const authorCompleted = note.seenBy.some((r) => r.key === note.authorKey);
+  const seenByOthers = note.seenBy.filter((r) => r.key !== note.authorKey);
+  const canEdit =
+    canWrite && ((mine && !["guest", "local-other", "share-guest"].includes(meKey)) || isOwner);
+
+  const openMenu = () => {
+    const rect = menuButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const menuWidth = 176;
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - menuWidth - 8);
+    if (window.innerHeight - rect.bottom < 200) {
+      setMenuPos({ left, bottom: window.innerHeight - rect.top + 4 });
+    } else {
+      setMenuPos({ left, top: rect.bottom + 4 });
+    }
+    setConfirmDelete(false);
+    setMenuOpen(true);
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = () => setMenuOpen(false);
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      if (menuButtonRef.current?.contains(event.target as Node)) return;
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [menuOpen]);
+
+  const react = useMutation({
+    mutationFn: (kind: "seen" | "heart") => api.toggleReaction({ id: note.id, kind }),
+    onError,
+    onSettled: invalidate,
+  });
+  const setPinned = useMutation({
+    mutationFn: () => api.setPinned({ id: note.id, pinned: !note.pinned }),
+    onSuccess: () => onNotice(note.pinned ? "ピン留めを外しました。" : "上にピン留めしました。"),
+    onError,
+    onSettled: invalidate,
+  });
+  const save = useMutation({
+    mutationFn: () =>
+      api.updateMessage({ id: note.id, body: draft.trim(), expression: draftExpression }),
+    onSuccess: () => {
+      setEditing(false);
+      setEditPickerOpen(false);
+      onNotice("メッセージを書き直しました。");
+    },
+    onError,
+    onSettled: invalidate,
+  });
+  const remove = useMutation({
+    mutationFn: () => api.deleteMessage({ id: note.id }),
+    onSuccess: () => onNotice("メッセージを消しました。"),
+    onError,
+    onSettled: invalidate,
+  });
+
+  const actionButton = (active: boolean) =>
+    `flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
+      active
+        ? "bg-[var(--crystal)] text-[var(--on-crystal)]"
+        : "bg-[var(--surface)] text-[var(--wall-text)] ring-1 ring-[var(--border)]/60"
+    }`;
+
+  return (
+    // Every message is left-aligned the same way, whoever sent it; my own
+    // bubbles keep their own colour so they still stand out.
+    <div className="flex gap-2.5">
+      <Avatar
+        label={note.authorLabel}
+        expression={editing ? draftExpression : note.expression}
+        size={50}
+        avatar={note.authorAvatar}
+      />
+      <div className="flex min-w-0 max-w-[78%] flex-col items-start sm:max-w-[70%]">
+        {!grouped && (
+          <p className="mb-0.5 px-1 text-xs font-black text-[var(--wall-text)]">
+            {note.authorLabel}
+            {note.actorLabel && (
+              <span className="ml-1 font-normal text-[var(--wall-dim)]">（{note.actorLabel}）</span>
+            )}
+          </p>
+        )}
+        <div className="flex items-end gap-1.5">
+          {note.sticker && !editing ? (
+            // A sticker stands on its own: no bubble, just the image,
+            // fairly large. Pin/seen/heart/delete work as usual below.
+            <div className={highlighted ? "rounded-2xl ring-4 ring-[var(--crystal)]/60" : ""}>
+              {note.pinned && (
+                <p className="mb-1 px-1">
+                  <span className="flex items-center gap-0.5 text-[11px] font-black text-[var(--crystal)]">
+                    <Pin size={11} aria-hidden />
+                    ピン留め中
+                  </span>
+                </p>
+              )}
+              <img
+                src={note.sticker.url}
+                alt={`${note.authorLabel}のステッカー`}
+                width={note.sticker.width ?? undefined}
+                height={note.sticker.height ?? undefined}
+                loading="lazy"
+                className="max-h-60 w-auto max-w-[min(240px,68vw)] object-contain drop-shadow-sm"
+              />
+            </div>
+          ) : (
+          <div
+            className={`rounded-2xl rounded-bl-md px-3.5 py-2.5 shadow-sm transition ${
+              mine
+                ? "bg-[var(--mine-surface)] text-[var(--on-mine)]"
+                : "bg-[var(--surface)] text-[var(--text)] ring-1 ring-[var(--border)]/60"
+            } ${highlighted ? "ring-4 ring-[var(--crystal)]/60" : ""}`}
+          >
+            {note.pinned && !editing && (
+              <p className="mb-1">
+                <span
+                  className={`flex items-center gap-0.5 text-[11px] font-black ${
+                    mine ? "text-[var(--mine-pin)]" : "text-[var(--crystal)]"
+                  }`}
+                >
+                  <Pin size={11} aria-hidden />
+                  ピン留め中
+                </span>
+              </p>
+            )}
+            {editing ? (
+              <div className="min-w-56">
+                <div className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={editPickerOpen}
+                    aria-label={`表情を選ぶ（いまは「${expressionLabel(draftExpression)}」）`}
+                    onClick={() => setEditPickerOpen((v) => !v)}
+                    className={`shrink-0 rounded-[32%] transition ${
+                      editPickerOpen ? "ring-2 ring-[var(--accent)]" : ""
+                    }`}
+                  >
+                    <Avatar
+                      label={note.authorLabel}
+                      expression={draftExpression}
+                      size={55}
+                      avatar={note.authorAvatar}
+                    />
+                  </button>
+                  <label htmlFor={`edit-${note.id}`} className="sr-only">
+                    メッセージを書き直す
+                  </label>
+                  <textarea
+                    {...FIELDS.updateMessage.body}
+                    id={`edit-${note.id}`}
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    rows={3}
+                    className="min-w-0 flex-1 resize-y rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] p-2.5 text-base text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+                  />
+                </div>
+                {editPickerOpen && (
+                  <div className="mt-2">
+                    <ExpressionPicker
+                      label={note.authorLabel}
+                      avatar={note.authorAvatar}
+                      value={draftExpression}
+                      avatarSize={48}
+                      onPick={(picked) => {
+                        setDraftExpression(picked);
+                        setEditPickerOpen(false);
+                      }}
+                    />
+                  </div>
+                )}
+                <div className="mt-2.5 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={!draft.trim() || save.isPending}
+                    onClick={() => save.mutate()}
+                    className="rounded-full bg-[var(--wall-text)] px-4 py-1.5 text-sm font-black text-[var(--bg)] disabled:opacity-50"
+                  >
+                    保存する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditing(false);
+                      setEditPickerOpen(false);
+                      setDraft(note.body);
+                      setDraftExpression(note.expression);
+                    }}
+                    className="rounded-full bg-[var(--surface-alt)] px-4 py-1.5 text-sm font-bold text-[var(--text)]"
+                  >
+                    やめる
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-base break-words whitespace-pre-wrap">{note.body}</p>
+            )}
+          </div>
+          )}
+          <span className="shrink-0 pb-0.5 text-[11px] font-bold text-[var(--wall-dim)]">
+            {timeLabel(note.createdAt)}
+          </span>
+        </div>
+
+        {(seenByOthers.length > 0 || authorCompleted) && (
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] font-bold text-[var(--wall-dim)]">
+            {seenByOthers.length > 0 && (
+              <span className="flex items-center gap-1">
+                <Eye size={11} aria-hidden />
+                {seenByOthers.map((r) => r.label).join("、")}が見たよ
+              </span>
+            )}
+            {authorCompleted && (
+              <span className="flex items-center gap-0.5 text-[var(--crystal)]">
+                <Check size={11} aria-hidden />
+                完了済み
+              </span>
+            )}
+          </p>
+        )}
+
+        {canWrite && !editing && (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-pressed={iSaw}
+              aria-label={
+                mine
+                  ? iSaw
+                    ? `「${noteLabel(note)}」の完了を取り消す`
+                    : `「${noteLabel(note)}」を完了にする`
+                  : `「${noteLabel(note)}」を見たよ`
+              }
+              disabled={react.isPending}
+              onClick={() => react.mutate("seen")}
+              className={actionButton(iSaw)}
+            >
+              {mine || iSaw ? (
+                <Check size={12} aria-hidden />
+              ) : (
+                <Eye size={12} aria-hidden />
+              )}
+              {seenToggleLabel}
+            </button>
+            <button
+              type="button"
+              aria-pressed={iHearted}
+              aria-label={`「${noteLabel(note)}」にハート`}
+              disabled={react.isPending}
+              onClick={() => react.mutate("heart")}
+              className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
+                iHearted
+                  ? "bg-[var(--heart)] text-[var(--on-heart)]"
+                  : "bg-[var(--surface)] text-[var(--wall-text)] ring-1 ring-[var(--border)]/60"
+              }`}
+            >
+              <Heart size={12} aria-hidden fill={iHearted ? "currentColor" : "none"} />
+              {note.hearts.length > 0 ? note.hearts.length : "ハート"}
+            </button>
+            <button
+              ref={menuButtonRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="ピン留め・編集・削除のメニュー"
+              onClick={() => (menuOpen ? setMenuOpen(false) : openMenu())}
+              className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                menuOpen
+                  ? "bg-[var(--wall-text)] text-[var(--bg)]"
+                  : "bg-[var(--surface)] text-[var(--wall-text)] ring-1 ring-[var(--border)]/60"
+              }`}
+            >
+              <MoreHorizontal size={15} aria-hidden />
+            </button>
+            {menuOpen && (
+              <div
+                ref={menuRef}
+                role="menu"
+                aria-label="メッセージの操作"
+                className="fixed z-50 w-44 overflow-hidden rounded-xl bg-[var(--surface)] py-1 shadow-lg ring-1 ring-[var(--border)]"
+                style={menuPos}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={setPinned.isPending}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setPinned.mutate();
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
+                >
+                  {note.pinned ? (
+                    <PinOff size={15} aria-hidden />
+                  ) : (
+                    <Pin size={15} aria-hidden />
+                  )}
+                  {note.pinned ? "ピン留めを外す" : "ピン留めする"}
+                </button>
+                {canEdit && (
+                  <>
+                    {!note.sticker && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setDraft(note.body);
+                          setDraftExpression(note.expression);
+                          setEditPickerOpen(false);
+                          setEditing(true);
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                      >
+                        <Pencil size={15} aria-hidden />
+                        書き直す
+                      </button>
+                    )}
+                    {confirmDelete ? (
+                      <>
+                        <p className="px-3 pt-2 pb-1 text-xs font-bold text-[var(--dim)]">
+                          本当に消しますか？
+                        </p>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={remove.isPending}
+                          onClick={() => {
+                            setMenuOpen(false);
+                            remove.mutate();
+                          }}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-black text-[var(--danger)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
+                        >
+                          <Trash2 size={15} aria-hidden />
+                          消す
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => setConfirmDelete(false)}
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                        >
+                          やめる
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => setConfirmDelete(true)}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--danger)] hover:bg-[var(--surface-alt)]"
+                      >
+                        <Trash2 size={15} aria-hidden />
+                        消す
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}, messageBubblePropsEqual);

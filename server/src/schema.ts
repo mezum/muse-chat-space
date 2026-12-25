@@ -1,0 +1,327 @@
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    body: text("body").notNull(),
+    // The facial expression shown on the author's icon for this message,
+    // chosen by the author before sending or while editing.
+    expression: text("expression", {
+      enum: [
+        "normal",
+        "smile",
+        "excited",
+        "surprised",
+        "sleepy",
+        "troubled",
+        "love",
+        "tired",
+      ],
+    })
+      .notNull()
+      .default("normal"),
+    pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
+    // When set, this message is a sticker: the image is shown large with no
+    // speech bubble, and body is empty. The sticker row (and its blob) is
+    // shared, so re-sending the same sticker reuses the one stored image.
+    stickerId: integer("sticker_id"),
+    // Set when an important-looking message has been notified to the other
+    // household members. Claimed before the notification is dispatched so a
+    // message is never notified twice.
+    notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
+    // No separate "done" flag: the per-person 見たよ (seen) reaction doubles
+    // as the handled/acknowledged mark, labelled 完了 on one's own message.
+    // Who contributed this note, resolved from the verified viewer in the
+    // action (never from client arguments). authorKey is the stable identity
+    // used for "my note" checks; authorLabel is the household display name.
+    authorKey: text("author_key").notNull(),
+    authorLabel: text("author_label").notNull(),
+    actorLabel: text("actor_label"),
+    byOwner: integer("by_owner", { mode: "boolean" }).notNull().default(false),
+    byMuse: text("by_muse"),
+    bySource: text("by_source"),
+    byDelegate: text("by_delegate"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    // listBoard reads pinned first, then newest, capped at 200; this index
+    // lets SQLite walk that order instead of sorting the whole history.
+    index("messages_pinned_id").on(table.pinned, table.id),
+  ],
+);
+
+// One row per household account (a person plus their Muse partner).
+// accountKey is "owner" for the host or the connection's verified museId;
+// the partner's author key is `${accountKey}:agent`. A profile is created
+// the first time a shared user appears (page open or first write): the
+// display name comes from the system name when there is one, and whatever
+// is missing — partner name, avatar expression sheets — is generated.
+// Each person can later change their own name/icon and whether their
+// partner may speak on the board. Avatar kinds: "builtin" (kept for
+// compatibility; no artwork is bundled, so it falls back to the initial
+// letter), "sheet"
+// (a generated 4x2 expression sheet in blobs), "single" (an uploaded
+// icon used for every expression), "none" (initial-letter fallback).
+export const memberProfiles = sqliteTable(
+  "member_profiles",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountKey: text("account_key").notNull(),
+    systemName: text("system_name"),
+    displayName: text("display_name").notNull(),
+    partnerName: text("partner_name").notNull(),
+    // Base for the sticker picker's "<shortName>が最近使用" tab.
+    shortName: text("short_name").notNull(),
+    partnerCanSpeak: integer("partner_can_speak", { mode: "boolean" })
+      .notNull()
+      .default(true),
+    avatarKind: text("avatar_kind", { enum: ["builtin", "sheet", "single", "expressions", "none"] })
+      .notNull()
+      .default("none"),
+    avatarBlobKey: text("avatar_blob_key"),
+    generatedAvatarBlobKey: text("generated_avatar_blob_key"),
+    avatarBuiltinLabel: text("avatar_builtin_label"),
+    avatarConcept: text("avatar_concept"),
+    partnerAvatarKind: text("partner_avatar_kind", {
+      enum: ["builtin", "sheet", "single", "expressions", "none"],
+    })
+      .notNull()
+      .default("none"),
+    partnerAvatarBlobKey: text("partner_avatar_blob_key"),
+    partnerGeneratedAvatarBlobKey: text("partner_generated_avatar_blob_key"),
+    partnerAvatarBuiltinLabel: text("partner_avatar_builtin_label"),
+    partnerAvatarConcept: text("partner_avatar_concept"),
+    setupState: text("setup_state", { enum: ["generating", "ready", "failed"] })
+      .notNull()
+      .default("ready"),
+    isOwner: integer("is_owner", { mode: "boolean" }).notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [uniqueIndex("member_profiles_account_key").on(table.accountKey)],
+);
+
+export const reactions = sqliteTable(
+  "reactions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    messageId: integer("message_id").notNull(),
+    kind: text("kind", { enum: ["seen", "heart"] }).notNull(),
+    reactorKey: text("reactor_key").notNull(),
+    reactorLabel: text("reactor_label").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("reactions_unique").on(table.messageId, table.kind, table.reactorKey),
+  ],
+);
+
+// A sticker image someone uploaded from their device. The bytes live in
+// ctx.blobs under blobKey (content-addressed, so uploading the same image
+// twice reuses one row); messages point here via messages.sticker_id.
+// `hidden` only removes it from the picker — messages already sent with it
+// keep showing.
+export const stickers = sqliteTable(
+  "stickers",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    blobKey: text("blob_key").notNull(),
+    contentType: text("content_type").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+    authorKey: text("author_key").notNull(),
+    authorLabel: text("author_label").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    // Picker order: most recently sent first.
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("stickers_blob_key").on(table.blobKey),
+    index("stickers_last_used").on(table.hidden, table.lastUsedAt),
+  ],
+);
+
+// A sticker category (tag). A sticker can carry several categories at
+// once via stickerCategoryLinks; a sticker with no links is what the
+// picker's その他 tab shows. The picker's other fixed tabs
+// (each pair's 最近使用 tab / 全部) are computed from
+// messages and sticker timestamps, not stored here, so they cannot be
+// renamed or deleted. The first five categories （あいさつ・楽しい・
+// 悲しい・嬉しい・不満） are seeded by migration at the household's
+// request; after that the household adds, renames, and deletes freely.
+export const stickerCategories = sqliteTable(
+  "sticker_categories",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    // Tab order in the picker; new categories go last.
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [uniqueIndex("sticker_categories_name").on(table.name)],
+);
+
+// One tag on one sticker. Deleting a category deletes its links (the
+// stickers themselves stay, falling back to その他 if they have no
+// other tag); hiding a sticker keeps its links for if it returns.
+export const stickerCategoryLinks = sqliteTable(
+  "sticker_category_links",
+  {
+    stickerId: integer("sticker_id").notNull(),
+    categoryId: integer("category_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    primaryKey({ columns: [table.stickerId, table.categoryId] }),
+    index("sticker_category_links_category").on(table.categoryId),
+  ],
+);
+
+// One uploaded icon image for one expression of one member (target is
+// the person or their partner). These overlay the base avatar kind in
+// memberProfiles: an expression with a row here shows this image, the
+// rest fall back to the base (built-in / sheet / single / initial).
+// Anyone with profile permission can replace a single expression
+// directly; a delegated set (avatarRequests) replaces all eight at once
+// only when every expression has arrived.
+export const memberAvatarExpressions = sqliteTable(
+  "member_avatar_expressions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountKey: text("account_key").notNull(),
+    target: text("target", { enum: ["human", "partner"] }).notNull(),
+    expression: text("expression", {
+      enum: [
+        "normal",
+        "smile",
+        "excited",
+        "surprised",
+        "sleepy",
+        "troubled",
+        "love",
+        "tired",
+      ],
+    }).notNull(),
+    blobKey: text("blob_key").notNull(),
+    contentType: text("content_type").notNull(),
+    authorKey: text("author_key").notNull(),
+    authorLabel: text("author_label").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("member_avatar_expressions_unique").on(
+      table.accountKey,
+      table.target,
+      table.expression,
+    ),
+  ],
+);
+
+// A request asking a pair's partner Muse to create that pair's icon:
+// generate the eight expression images themselves (they know the
+// character; the server no longer draws sheets blind) and upload them
+// one by one against this request. The request is also the permission:
+// while it is pending, the partner may upload even the person's icon
+// (target "human"), which they otherwise cannot touch. Uploads stage in
+// avatarRequestImages and go live together when all eight are in, so a
+// half-finished set never mixes with the old icon. A new request for the
+// same target supersedes (cancels) the pending one.
+export const avatarRequests = sqliteTable(
+  "avatar_requests",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountKey: text("account_key").notNull(),
+    target: text("target", { enum: ["human", "partner"] }).notNull(),
+    // "initialize" when the target has no icon yet, else "regenerate".
+    kind: text("kind", { enum: ["initialize", "regenerate"] }).notNull(),
+    status: text("status", { enum: ["pending", "completed", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    // Optional word from the requester (a correction, a wish) carried
+    // to the partner with the format specification.
+    note: text("note"),
+    requestedByKey: text("requested_by_key").notNull(),
+    requestedByLabel: text("requested_by_label").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("avatar_requests_account_status").on(table.accountKey, table.status),
+  ],
+);
+
+// One staged expression image for a pending avatar request. Re-uploading
+// the same expression replaces the staged image, so the partner can fix
+// a face that came out wrong before the set completes.
+export const avatarRequestImages = sqliteTable(
+  "avatar_request_images",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    requestId: integer("request_id").notNull(),
+    expression: text("expression", {
+      enum: [
+        "normal",
+        "smile",
+        "excited",
+        "surprised",
+        "sleepy",
+        "troubled",
+        "love",
+        "tired",
+      ],
+    }).notNull(),
+    blobKey: text("blob_key").notNull(),
+    contentType: text("content_type").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("avatar_request_images_unique").on(table.requestId, table.expression),
+  ],
+);

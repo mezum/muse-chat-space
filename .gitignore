@@ -1,0 +1,15 @@
+app.db
+app.db-*
+blobs/
+audits/
+.harness/
+.space-build/
+.space-build-*/
+client/dist/
+server/dist/
+dist/
+node_modules/
+.bun-cache/
+*.tsbuildinfo
+bun.lock
+icon.webp

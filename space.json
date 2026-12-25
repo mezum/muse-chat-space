@@ -1,0 +1,8 @@
+{
+  "description": "A shared message board space for housemates and their Muse partners to leave notes, shopping requests, and daily updates for each other.",
+  "entry": "client/dist/index.html",
+  "name": "伝言ボード",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "message-board"
+}
