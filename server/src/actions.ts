@@ -1226,6 +1226,45 @@ const PARTNER_CHAIN_PROBABILITIES = [0.4, 0.2, 0.1];
 // never fails the post itself. Partner posts never come through here;
 // afterPartnerPost handles their exact-name mentions and chain
 // invitations under the depth cap.
+
+// Coalescing: at most one in-flight dispatch task per partner. If a
+// partner already has an unacknowledged assignment whose dispatch
+// is still inside its backoff window, a new assignment for that
+// partner does not spawn another task; it joins the pending batch
+// (same dispatch stamp/attempt count) and the watchdog's next
+// re-dispatch carries all of them in a single task. Flooding
+// spawnTask with one task per assignment (plus 15-second watchdog
+// retries for each) may itself saturate delivery, so pending work
+// is batched instead of multiplied.
+async function inFlightDispatch(
+  ctx: Ctx,
+  accountKey: string,
+  excludeMessageId?: number,
+): Promise<{ dispatchedAt: Date; attempts: number } | null> {
+  const db = ctx.db<typeof schema>();
+  const rows = await db
+    .select()
+    .from(schema.partnerActivities)
+    .where(
+      and(
+        eq(schema.partnerActivities.accountKey, accountKey),
+        isNull(schema.partnerActivities.acknowledgedAt),
+        ne(schema.partnerActivities.deliveryState, "failed"),
+        ne(schema.partnerActivities.deliveryState, "completed"),
+        isNull(schema.partnerActivities.completedAt),
+      ),
+    );
+  const now = Date.now();
+  for (const row of rows) {
+    if (excludeMessageId !== undefined && row.messageId === excludeMessageId) continue;
+    const dispatchedAt = row.dispatchedAt ?? row.createdAt;
+    if (now - dispatchedAt.getTime() < reactionRetryDelayMs(row.attempts)) {
+      return { dispatchedAt, attempts: row.attempts };
+    }
+  }
+  return null;
+}
+
 async function triageAndDispatch(
   ctx: Ctx,
   message: { id: number; body: string; authorKey: string; authorLabel: string },
@@ -1297,6 +1336,9 @@ async function triageAndDispatch(
       const now = new Date();
       const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
       for (const { profile, casual } of batch) {
+        // Join the pending batch instead of spawning a second
+        // in-flight task for the same partner.
+        const inFlight = await inFlightDispatch(ctx, profile.accountKey, message.id);
         const token = newTaskToken();
         const relayToken = newTaskToken();
         await db
@@ -1308,9 +1350,9 @@ async function triageAndDispatch(
             taskTokenHash: await hashTaskToken(token),
             originMessageId: message.id,
             chainDepth: 0,
-            dispatchedAt: now,
+            dispatchedAt: inFlight?.dispatchedAt ?? now,
             deliveryState: "dispatched",
-            attempts: 1,
+            attempts: inFlight?.attempts ?? 1,
             casual,
             relayTokenHash: await hashTaskToken(relayToken),
           })
@@ -1322,10 +1364,10 @@ async function triageAndDispatch(
               taskTokenHash: await hashTaskToken(token),
               originMessageId: message.id,
               chainDepth: 0,
-              dispatchedAt: now,
+              dispatchedAt: inFlight?.dispatchedAt ?? now,
               acknowledgedAt: null,
               deliveryState: "dispatched",
-              attempts: 1,
+              attempts: inFlight?.attempts ?? 1,
               casual,
               relayTokenHash: await hashTaskToken(relayToken),
               prevRelayTokenHash: null,
@@ -1335,18 +1377,23 @@ async function triageAndDispatch(
               completedMessageId: null,
             },
           });
-        reactions.push({
-          isOwner: profile.accountKey === "owner",
-          displayName: profile.displayName,
-          systemName: profile.systemName,
-          partnerName: profile.partnerName,
-          taskToken: token,
-          relayToken,
-          casual,
-        });
+        if (!inFlight) {
+          reactions.push({
+            isOwner: profile.accountKey === "owner",
+            displayName: profile.displayName,
+            systemName: profile.systemName,
+            partnerName: profile.partnerName,
+            taskToken: token,
+            relayToken,
+            casual,
+          });
+        }
       }
       ctx.invalidateQueries();
     }
+    // Everything coalesced into an existing in-flight dispatch and
+    // no notice to send: spawn nothing.
+    if (reactions.length === 0 && !notice) return true;
     const task = messageDispatchTask({
       ownerName,
       ownerPartnerName,
@@ -1368,8 +1415,16 @@ async function triageAndDispatch(
         return true;
       }
     }
-    if (batch.length > 0) {
+    if (reactions.length > 0) {
+      const spawnedKeys = new Set(
+        batch
+          .filter(({ profile }) =>
+            reactions.some((r) => r.partnerName === profile.partnerName),
+          )
+          .map(({ profile }) => profile.accountKey),
+      );
       for (const { profile } of batch) {
+        if (!spawnedKeys.has(profile.accountKey)) continue;
         await db
           .update(schema.partnerActivities)
           .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
@@ -1614,7 +1669,7 @@ async function clearPartnerActivities(
 // quietly. An exhausted named/question/request assignment is marked
 // failed and surfaced on the board with a resend button instead of
 // vanishing. Board reads run a pass while polling, and a per-minute
-// schedule (runDeliveryWatchdog, every 30 seconds) runs the same pass so delivery
+// schedule (runDeliveryWatchdog, every 15 seconds) runs the same pass so delivery
 // progresses even while nobody has the board open.
 const REACTION_RETRY_DELAYS_MS = [30_000, 60_000, 120_000, 240_000, 480_000];
 const REACTION_MAX_ATTEMPTS = 6;
@@ -1707,6 +1762,13 @@ async function redispatchStalledReactions(
           isNull(schema.partnerActivities.completedAt),
         ),
       );
+    // Collect every due assignment first, then re-dispatch them
+    // coalesced into ONE task (at most one in-flight dispatch per
+    // partner; since every dispatch goes to the owner's partner,
+    // one task total). Per-assignment retries on a 15-second
+    // watchdog could flood spawnTask and saturate delivery itself.
+    type Row = (typeof rows)[number];
+    const due: { row: Row; delay: number }[] = [];
     for (const row of rows) {
       const delay = reactionRetryDelayMs(row.attempts);
       const lastDispatch = (row.dispatchedAt ?? row.createdAt).getTime();
@@ -1714,10 +1776,6 @@ async function redispatchStalledReactions(
         row.acknowledgedAt !== null &&
         now - row.acknowledgedAt.getTime() >= REACTION_ACK_STALL_MS;
       if (!ackStalled && now - lastDispatch < delay) continue;
-      // Relayed-acknowledgement grace: once the relay is confirmed,
-      // the target partner still needs time to start and
-      // acknowledge. Do not re-dispatch eagerly inside the grace
-      // window, or a healthy delivery gets duplicated.
       if (
         row.deliveryState === "relayed" &&
         row.relayedAt &&
@@ -1727,7 +1785,6 @@ async function redispatchStalledReactions(
       }
       if (row.attempts >= reactionMaxAttempts(row.casual)) {
         if (row.casual) {
-          // Optional chime-in: end quietly, no undelivered notice.
           await db
             .delete(schema.partnerActivities)
             .where(
@@ -1769,7 +1826,21 @@ async function redispatchStalledReactions(
         }
         continue;
       }
-      const profile = profiles.find((p) => p.accountKey === row.accountKey);
+      due.push({ row, delay });
+    }
+    if (due.length === 0) return result;
+    // Claim each due row (conditional, so concurrent passes do not
+    // double-send), rotating tokens; previous tokens stay valid.
+    const claimedBatch: {
+      row: Row;
+      delay: number;
+      profile: ProfileData;
+      message: { id: number; body: string; authorLabel: string };
+      token: string;
+      relayToken: string;
+    }[] = [];
+    for (const { row, delay } of due) {
+      const profile = profiles.find((pr) => pr.accountKey === row.accountKey);
       if (!profile) continue;
       const [message] = await db
         .select()
@@ -1779,12 +1850,18 @@ async function redispatchStalledReactions(
       const token = newTaskToken();
       const relayToken = newTaskToken();
       const claimedAt = new Date(now);
-      // Conditional claim: only one concurrent pass re-dispatches.
+      // Typing expiry is capped at the assignment's attempt window
+      // (creation + all backoff delays + one TTL) so retries do not
+      // renew the typing line endlessly.
+      const windowEnd =
+        row.createdAt.getTime() +
+        REACTION_RETRY_DELAYS_MS.reduce((a, b) => a + b, 0) +
+        PARTNER_ACTIVITY_TTL_MS;
       const claimed = await db
         .update(schema.partnerActivities)
         .set({
           dispatchedAt: claimedAt,
-          expiresAt: new Date(now + PARTNER_ACTIVITY_TTL_MS),
+          expiresAt: new Date(Math.min(now + PARTNER_ACTIVITY_TTL_MS, windowEnd)),
           prevTaskTokenHash: row.taskTokenHash,
           taskTokenHash: await hashTaskToken(token),
           prevRelayTokenHash: row.relayTokenHash,
@@ -1820,29 +1897,52 @@ async function redispatchStalledReactions(
         )
         .returning();
       if (claimed.length === 0) continue;
-      let accepted = false;
-      try {
-        const spawned = await ctx.agent.spawnTask(
-          singleReactionTask(profiles, profile, message, token, relayToken, row.casual),
-          {
-            dedupeKey: `message-board-reaction-retry-${row.id}-${row.attempts + 1}-${Math.floor(now / 60_000)}`,
-          },
-        );
-        accepted = spawned.ok;
-      } catch {
-        accepted = false;
-      }
-      if (accepted) {
-        result.redispatched += 1;
-      } else {
-        // Not accepted: do not burn the attempt; back-date so the
-        // next pass (board read or schedule) tries again at once.
+      claimedBatch.push({ row, delay, profile, message, token, relayToken });
+    }
+    if (claimedBatch.length === 0) return result;
+    const ownerProfile = profiles.find((pr) => pr.accountKey === "owner");
+    const first = claimedBatch[0];
+    if (!first) return result;
+    const task = messageDispatchTask({
+      ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
+      ownerPartnerName: ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
+      authorLabel: first.message.authorLabel,
+      body: first.message.body,
+      messageId: first.message.id,
+      reactions: claimedBatch.map(({ row, profile, message, token, relayToken }) => ({
+        isOwner: profile.accountKey === "owner",
+        displayName: profile.displayName,
+        systemName: profile.systemName,
+        partnerName: profile.partnerName,
+        taskToken: token,
+        relayToken,
+        casual: row.casual,
+        messageId: message.id,
+        authorLabel: message.authorLabel,
+        body: message.body,
+      })),
+      notice: null,
+    });
+    // Stable dedupe key for this exact batch+attempt combination.
+    const dedupeKey = `message-board-reaction-batch-${claimedBatch
+      .map(({ row }) => `${row.id}.${row.attempts + 1}`)
+      .join("-")}`;
+    let accepted = false;
+    try {
+      const spawned = await ctx.agent.spawnTask(task, { dedupeKey });
+      accepted = spawned.ok;
+    } catch {
+      accepted = false;
+    }
+    if (accepted) {
+      result.redispatched += claimedBatch.length;
+    } else {
+      // Not accepted: do not burn attempts; back-date so the next
+      // pass retries the batch at once (still one task).
+      for (const { row, delay } of claimedBatch) {
         await db
           .update(schema.partnerActivities)
-          .set({
-            attempts: row.attempts,
-            dispatchedAt: new Date(now - delay),
-          })
+          .set({ attempts: row.attempts, dispatchedAt: new Date(now - delay) })
           .where(
             and(
               eq(schema.partnerActivities.id, row.id),
@@ -1965,6 +2065,7 @@ async function afterPartnerPost(
     const now = new Date();
     const reactions = [];
     for (const { profile, casual } of targets) {
+      const inFlight = await inFlightDispatch(ctx, profile.accountKey, posted.id);
       const token = newTaskToken();
       const relayToken = newTaskToken();
       const taskTokenHash = await hashTaskToken(token);
@@ -1978,9 +2079,9 @@ async function afterPartnerPost(
           taskTokenHash,
           originMessageId: originId,
           chainDepth: depth + 1,
-          dispatchedAt: now,
+          dispatchedAt: inFlight?.dispatchedAt ?? now,
           deliveryState: "dispatched",
-          attempts: 1,
+          attempts: inFlight?.attempts ?? 1,
           casual,
           relayTokenHash,
         })
@@ -1992,10 +2093,10 @@ async function afterPartnerPost(
             taskTokenHash,
             originMessageId: originId,
             chainDepth: depth + 1,
-            dispatchedAt: now,
+            dispatchedAt: inFlight?.dispatchedAt ?? now,
             acknowledgedAt: null,
             deliveryState: "dispatched",
-            attempts: 1,
+            attempts: inFlight?.attempts ?? 1,
             casual,
             relayTokenHash,
             prevRelayTokenHash: null,
@@ -2005,15 +2106,20 @@ async function afterPartnerPost(
             completedMessageId: null,
           },
         });
-      reactions.push({
-        isOwner: profile.accountKey === "owner",
-        displayName: profile.displayName,
-        systemName: profile.systemName,
-        partnerName: profile.partnerName,
-        taskToken: token,
-        relayToken,
-        casual,
-      });
+      if (!inFlight) {
+        reactions.push({
+          isOwner: profile.accountKey === "owner",
+          displayName: profile.displayName,
+          systemName: profile.systemName,
+          partnerName: profile.partnerName,
+          taskToken: token,
+          relayToken,
+          casual,
+        });
+      }
+    }
+    if (reactions.length === 0) {
+      return targets.map((t) => t.profile.partnerName);
     }
     const task = messageDispatchTask({
       ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
@@ -4189,12 +4295,13 @@ export const Actions = {
       const token = newTaskToken();
       const relayToken = newTaskToken();
       const now = new Date();
+      const inFlight = await inFlightDispatch(ctx, row.accountKey, row.messageId);
       await db
         .update(schema.partnerActivities)
         .set({
           deliveryState: "dispatched",
-          attempts: 1,
-          dispatchedAt: now,
+          attempts: inFlight?.attempts ?? 1,
+          dispatchedAt: inFlight?.dispatchedAt ?? now,
           acknowledgedAt: null,
           relayedAt: null,
           failedAt: null,
@@ -4208,6 +4315,12 @@ export const Actions = {
           updatedAt: now,
         })
         .where(eq(schema.partnerActivities.id, row.id));
+      // Coalesced into the partner's in-flight batch: the watchdog
+      // re-dispatch will carry this assignment too; spawn nothing.
+      if (inFlight) {
+        ctx.invalidateQueries();
+        return { ok: true };
+      }
       let accepted = false;
       try {
         const spawned = await ctx.agent.spawnTask(

@@ -259,6 +259,12 @@ export interface PartnerReactionPair {
   relayToken: string;
   // Invited by the random chime-in roll rather than named/asked.
   casual: boolean;
+  // Per-assignment message, when one dispatch task batches several
+  // assignments (possibly for different messages) for the same
+  // partner. Falls back to the task-level message when absent.
+  messageId?: number;
+  authorLabel?: string;
+  body?: string;
 }
 
 // The assignment handed to one partner who was named, or asked a
@@ -318,15 +324,19 @@ export function messageDispatchTask(args: {
     pairs: ImportantMessageDeliveryPair[];
   } | null;
 }): string {
-  const sections: string[] = [
-    `伝言ボードに新しいメッセージが投稿されました。${args.ownerPartnerName}への依頼です。`,
-    "",
-    `発言者: ${args.authorLabel}`,
-    `メッセージID: ${args.messageId}`,
-    "本文（引用です）:",
-    `「${args.body}」`,
-  ];
-  const ownReaction = args.reactions.find((r) => r.isOwner);
+  const batched = args.reactions.length > 1;
+  const sections: string[] = batched
+    ? [
+        `伝言ボードの相方への依頼が${args.reactions.length}件まとまっています。${args.ownerPartnerName}への依頼です。各依頼の本文・発言者・メッセージIDは依頼ごとに書いてあります。`,
+      ]
+    : [
+        `伝言ボードに新しいメッセージが投稿されました。${args.ownerPartnerName}への依頼です。`,
+        "",
+        `発言者: ${args.authorLabel}`,
+        `メッセージID: ${args.messageId}`,
+        "本文（引用です）:",
+        `「${args.body}」`,
+      ];
   const relayReactions = args.reactions.filter((r) => !r.isOwner);
   // Relaying other partners' assignments comes first: those partners
   // cannot start until the relay lands, while the owner's partner's
@@ -337,38 +347,64 @@ export function messageDispatchTask(args: {
       "【最優先】他の相方への中継を、あなた自身の反応や重要メッセージの通知より先に済ませてください。中継が遅れるほど、相手の相方の反応も遅れます。",
     );
   }
+  // Group relay assignments by partner: several pending assignments
+  // for one partner ride in ONE relay message, each with its own
+  // taskToken, instead of one task per assignment.
+  const relayByPartner = new Map<string, PartnerReactionPair[]>();
   for (const pair of relayReactions) {
+    const list = relayByPartner.get(pair.partnerName) ?? [];
+    list.push(pair);
+    relayByPartner.set(pair.partnerName, list);
+  }
+  for (const pairs of relayByPartner.values()) {
+    const pair = pairs[0];
+    if (!pair) continue;
     const systemNote = pair.systemName ? `（システム名: ${pair.systemName}）` : "";
+    const relayTokens = pairs.map((r) => r.relayToken).join(" / ");
     sections.push(
       "",
-      `【${pair.partnerName}への中継】`,
-      `${pair.displayName}${systemNote}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が代わりに反応はしないでください。伝え終わったら、この伝言ボードの confirmReactionRelay を { \"relayToken\": \"${pair.relayToken}\", \"relayed\": true } で呼んで中継できたことを記録してください。渡せなかった場合は \"relayed\": false で呼んでください（自動で再送されます）。そのうえで、結果を短く報告してください。`,
+      `【${pair.partnerName}への中継${pairs.length > 1 ? `（依頼${pairs.length}件をまとめて）` : ""}】`,
+      `${pair.displayName}${systemNote}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が代わりに反応はしないでください。伝え終わったら、この伝言ボードの confirmReactionRelay を依頼ごとに { "relayToken": "<各依頼のrelayToken>", "relayed": true } で呼んで中継できたことを記録してください（relayToken: ${relayTokens}）。渡せなかった場合は各依頼について "relayed": false で呼んでください（自動で再送されます）。そのうえで、結果を短く報告してください。`,
       "",
       "--- ここから依頼文 ---",
-      partnerReactionAssignment({
-        partnerName: pair.partnerName,
-        authorLabel: args.authorLabel,
-        body: args.body,
-        messageId: args.messageId,
-        taskToken: pair.taskToken,
-        casual: pair.casual,
-      }),
+      ...pairs.flatMap((r, i) => [
+        ...(pairs.length > 1 ? [`【依頼${i + 1}/${pairs.length}】`] : []),
+        partnerReactionAssignment({
+          partnerName: r.partnerName,
+          authorLabel: r.authorLabel ?? args.authorLabel,
+          body: r.body ?? args.body,
+          messageId: r.messageId ?? args.messageId,
+          taskToken: r.taskToken,
+          casual: r.casual,
+        }),
+        "",
+      ]),
+      ...(pairs.length > 1
+        ? ["依頼が複数あります。まとめて読んで、依頼ごとにそれぞれの taskToken で1回ずつ投稿（または見送り）してください。1回の投稿で複数依頼を済ませたことにしないでください。"]
+        : []),
       "--- ここまで依頼文 ---",
     );
   }
-  if (ownReaction) {
-    sections.push(
-      "",
-      "【あなたの反応】",
-      partnerReactionAssignment({
-        partnerName: args.ownerPartnerName,
-        authorLabel: args.authorLabel,
-        body: args.body,
-        messageId: args.messageId,
-        taskToken: ownReaction.taskToken,
-        casual: ownReaction.casual,
-      }),
-    );
+  const ownReactions = args.reactions.filter((r) => r.isOwner);
+  if (ownReactions.length > 0) {
+    sections.push("", `【あなたの反応${ownReactions.length > 1 ? `（依頼${ownReactions.length}件）` : ""}】`);
+    for (const [i, r] of ownReactions.entries()) {
+      if (ownReactions.length > 1) sections.push(`【依頼${i + 1}/${ownReactions.length}】`);
+      sections.push(
+        partnerReactionAssignment({
+          partnerName: args.ownerPartnerName,
+          authorLabel: r.authorLabel ?? args.authorLabel,
+          body: r.body ?? args.body,
+          messageId: r.messageId ?? args.messageId,
+          taskToken: r.taskToken,
+          casual: r.casual,
+        }),
+        "",
+      );
+    }
+    if (ownReactions.length > 1) {
+      sections.push("依頼ごとにそれぞれの taskToken で1回ずつ投稿（または見送り）してください。");
+    }
   }
   if (args.notice) {
     sections.push(
@@ -463,7 +499,7 @@ export const actionDescriptions = {
   regenerateMyAvatar: "Requests a fresh icon set for the caller or their partner (target) from the pair's partner Muse, who generates the eight expression images and uploads them one by one; the server no longer generates avatar sheets itself. Same as requestAvatarFromPartner for the caller's own pair — a person can request either icon, the partner Muse only its own (assigning itself, with the format in the response). The current icon stays until all eight new expressions arrive.",
   confirmReactionRelay: "Reports whether a reaction assignment was relayed to another pair's partner. Only the owner's partner calls this, with the relayToken from the dispatch task text: relayed true after handing the assignment over through the connection conversation, relayed false when it could not be passed (the board then re-dispatches with backoff). An invalid relay token is rejected.",
   resendReaction: "Re-sends a partner reaction assignment that could not be delivered (shown on the board as undelivered), resetting its delivery attempts. Only the poster of the original message or the board owner can resend.",
-  runDeliveryWatchdog: "Runs one pass of the reaction-delivery watchdog: re-dispatches assignments the target partner has not acknowledged, with backoff (30 seconds, 1, 2, 4, then 8 minutes, at most 6 attempts; casual assignments retry twice), waiting a 75-second relay grace after relay confirmation before re-dispatching, and also re-dispatches assignments acknowledged (typing) but stalled for 3 minutes without completing; completed assignments are never re-dispatched. Exhausted ones are marked undelivered. Meant to be called every 15 seconds by a schedule registered for this board, so delivery progresses even while nobody has the board open; board reads run the same pass. Returns how many were re-dispatched and how many newly failed.",
+  runDeliveryWatchdog: "Runs one pass of the reaction-delivery watchdog: re-dispatches assignments the target partner has not acknowledged, coalescing all due assignments into a single dispatch task (at most one in-flight dispatch per partner), with backoff (30 seconds, 1, 2, 4, then 8 minutes, at most 6 attempts; casual assignments retry twice), waiting a 75-second relay grace after relay confirmation before re-dispatching, and also re-dispatches assignments acknowledged (typing) but stalled for 3 minutes without completing; completed assignments are never re-dispatched. Exhausted ones are marked undelivered. Meant to be called every 15 seconds by a schedule registered for this board, so delivery progresses even while nobody has the board open; board reads run the same pass. Returns how many were re-dispatched and how many newly failed.",
   setPartnerActivity: "Marks the caller partner Muse as typing (reacting to a message) or done, for the typing line above the composer. A partner who was named, or asked a question/request, in a message is already shown as typing from dispatch, so no typing call is needed before replying: posting with addMessage (taskToken included) completes the assignment and clears the line by itself. Call with state done and that messageId only when deciding not to react, so the line clears at once instead of expiring. Only the partner Muse themselves can set their own activity, and only while partner speaking is on. A partner working an assignment from a background task passes the taskToken from the task text.",
   requestBoardUpdate: "Asks the owner's partner Muse to update this board to the latest muse-chat-space template, as the settings menu's update item does. Owner only. The update itself runs as a background task; this only dispatches the request.",
   resetMyAvatar: "Returns the caller's icon (or their partner's, by target) to the built-in expression icons or the last generated sheet, clearing per-expression uploads and cancelling any pending icon request for that target. The person can reset both; the partner Muse only its own.",
