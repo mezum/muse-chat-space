@@ -110,7 +110,8 @@ export const koDict: Dict = {
       `파트너 발언이 꺼져 있어요. ${name}님이 설정에서 켜면 말할 수 있어요.`,
     composerLabel: "메시지",
     composerPlaceholder: "메시지 입력",
-    composerHint: "아이콘을 탭하면 표정이 바뀌어요. Shift + Enter로 전송.",
+    composerHint: "아이콘을 탭하면 표정이 바뀌어요.",
+    composerHintShortcut: "Shift + Enter로 전송.",
     chooseSticker: "스티커 고르기",
     sendMessage: "메시지 보내기",
     cannotWrite:

@@ -123,7 +123,8 @@ export const enDict: Dict = {
       `Partner speech is off. ${name} can turn it on in Settings to let them speak.`,
     composerLabel: "Message",
     composerPlaceholder: "Type a message",
-    composerHint: "Tap your icon to change expression. Shift + Enter to send.",
+    composerHint: "Tap your icon to change expression.",
+    composerHintShortcut: "Shift + Enter to send.",
     chooseSticker: "Choose a sticker",
     sendMessage: "Send message",
     cannotWrite:

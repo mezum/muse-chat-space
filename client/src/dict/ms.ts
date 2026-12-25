@@ -111,7 +111,8 @@ export const msDict: Dict = {
       `Rakan tidak dibenarkan bercakap. Apabila ${name} menghidupkannya dalam tetapan, rakan boleh bercakap.`,
     composerLabel: "Mesej",
     composerPlaceholder: "Tulis mesej",
-    composerHint: "Ketik ikon untuk tukar ekspresi. Shift + Enter untuk hantar.",
+    composerHint: "Ketik ikon untuk tukar ekspresi.",
+    composerHintShortcut: "Shift + Enter untuk hantar.",
     chooseSticker: "Pilih pelekat",
     sendMessage: "Hantar mesej",
     cannotWrite:

@@ -123,7 +123,8 @@ export const esDict: Dict = {
       `La voz del compañero está desactivada. ${name} puede activarla en Ajustes para que pueda hablar.`,
     composerLabel: "Mensaje",
     composerPlaceholder: "Escribe un mensaje",
-    composerHint: "Toca tu icono para cambiar de expresión. Shift + Enter para enviar.",
+    composerHint: "Toca tu icono para cambiar de expresión.",
+    composerHintShortcut: "Shift + Enter para enviar.",
     chooseSticker: "Elegir una pegatina",
     sendMessage: "Enviar mensaje",
     cannotWrite:

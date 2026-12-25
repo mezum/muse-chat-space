@@ -110,7 +110,8 @@ export const zhDict: Dict = {
       `伙伴发言已关闭。${name}在设置中打开后，伙伴就能说话了。`,
     composerLabel: "消息",
     composerPlaceholder: "输入消息",
-    composerHint: "点击头像可更换表情。Shift + Enter 发送。",
+    composerHint: "点击头像可更换表情。",
+    composerHintShortcut: "Shift + Enter 发送。",
     chooseSticker: "选择贴纸",
     sendMessage: "发送消息",
     cannotWrite:

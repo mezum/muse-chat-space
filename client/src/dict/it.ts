@@ -102,7 +102,8 @@ export const itDict: Dict = {
       `I messaggi del compagno sono disattivati. Potrà scrivere quando ${name} li attiverà nelle impostazioni.`,
     composerLabel: "Messaggio",
     composerPlaceholder: "Scrivi un messaggio",
-    composerHint: "Tocca l'icona per cambiare espressione. Shift + Invio per inviare.",
+    composerHint: "Tocca l'icona per cambiare espressione.",
+    composerHintShortcut: "Shift + Invio per inviare.",
     chooseSticker: "Scegli uno sticker",
     sendMessage: "Invia messaggio",
     cannotWrite:

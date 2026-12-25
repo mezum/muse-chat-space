@@ -111,7 +111,8 @@ export const hiDict: Dict = {
       `साथी का बोलना बंद है। ${name} सेटिंग में चालू कर दें तो साथी बोल सकेगा।`,
     composerLabel: "संदेश",
     composerPlaceholder: "संदेश लिखें",
-    composerHint: "आइकन दबाने से भाव बदलता है। Shift + Enter से भेजें।",
+    composerHint: "आइकन दबाने से भाव बदलता है।",
+    composerHintShortcut: "Shift + Enter से भेजें।",
     chooseSticker: "स्टिकर चुनें",
     sendMessage: "संदेश भेजें",
     cannotWrite:

@@ -315,7 +315,7 @@ export function App() {
   // While a text message is sending, the composer is disabled. When
   // the send finishes (success or failure) it becomes active again,
   // and focus returns to it only when the message was sent with
-  // Shift+Enter (not Ctrl/Cmd+Enter, not the send button) — after a send-button
+  // Shift+Enter (not the send button) — after a send-button
   // tap, refocusing would pop the phone keyboard back up.
   const wasSendingRef = useRef(false);
   const sentViaShiftEnterRef = useRef(false);
@@ -474,20 +474,13 @@ export function App() {
     // or drop. Holding the keys down repeats keydown, so repeats
     // must not send again (no 連投).
     if (event.repeat) {
-      if (event.key === "Enter" && (event.shiftKey || event.ctrlKey || event.metaKey)) {
+      if (event.key === "Enter" && event.shiftKey) {
         event.preventDefault();
       }
       return;
     }
     // IME composition Enter must not send or break the line.
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-    // Ctrl/Cmd+Enter always sends, but does not refocus afterwards
-    // (only Shift+Enter does).
-    if (event.ctrlKey || event.metaKey) {
-      event.preventDefault();
-      submit(undefined, false, false);
-      return;
-    }
     // Enter alone always makes a new line. On a desktop keyboard
     // Shift+Enter sends; on a touch keyboard there is no Shift+Enter, so
     // sending is the send button's job.
@@ -500,6 +493,14 @@ export function App() {
 
   const me = board.data?.me;
   const canWrite = me?.canWrite ?? false;
+
+  // On a virtual-keyboard device (coarse pointer and no fine pointer,
+  // e.g. a phone) there is no Shift+Enter, so hide just the shortcut
+  // part of the composer hint and keep the rest.
+  const showShortcutHint = !(
+    (window.matchMedia?.("(pointer: coarse)").matches ?? false) &&
+    !(window.matchMedia?.("(any-pointer: fine)").matches ?? false)
+  );
 
   // Chat order: oldest at the top, newest at the bottom.
   const allNotes = useMemo(() => {
@@ -1153,6 +1154,7 @@ export function App() {
                 ) : (
                   <p className="mt-1 text-xs text-[var(--wall-dim)]">
                     {dict.board.composerHint}
+                    {showShortcutHint && <> {dict.board.composerHintShortcut}</>}
                   </p>
                 )}
               </form>

@@ -118,7 +118,8 @@ export const deDict: Dict = {
       `Das Sprechen des Begleiters ist aus. Er kann sprechen, sobald ${name} es in den Einstellungen einschaltet.`,
     composerLabel: "Nachricht",
     composerPlaceholder: "Nachricht eingeben",
-    composerHint: "Tippe aufs Symbol, um den Ausdruck zu wechseln. Umschalt + Eingabe zum Senden.",
+    composerHint: "Tippe aufs Symbol, um den Ausdruck zu wechseln.",
+    composerHintShortcut: "Umschalt + Eingabe zum Senden.",
     chooseSticker: "Sticker wählen",
     sendMessage: "Nachricht senden",
     cannotWrite:

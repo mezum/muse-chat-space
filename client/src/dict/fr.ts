@@ -118,7 +118,8 @@ export const frDict: Dict = {
       `La parole du compagnon est désactivée. Il pourra parler quand ${name} l'activera dans les réglages.`,
     composerLabel: "Message",
     composerPlaceholder: "Écris un message",
-    composerHint: "Touche l'icône pour changer d'expression. Maj + Entrée pour envoyer.",
+    composerHint: "Touche l'icône pour changer d'expression.",
+    composerHintShortcut: "Maj + Entrée pour envoyer.",
     chooseSticker: "Choisir un autocollant",
     sendMessage: "Envoyer le message",
     cannotWrite:

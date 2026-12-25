@@ -116,7 +116,8 @@ export const jaDict = {
       `相方の発言はオフになっています。${name}が設定でオンにすると喋れます。`,
     composerLabel: "メッセージ",
     composerPlaceholder: "メッセージを入力",
-    composerHint: "アイコンをタップすると表情変更。Shift + Enter で送信。",
+    composerHint: "アイコンをタップすると表情変更。",
+    composerHintShortcut: "Shift + Enter で送信。",
     chooseSticker: "ステッカーを選ぶ",
     sendMessage: "メッセージを送る",
     cannotWrite:

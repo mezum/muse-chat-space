@@ -102,7 +102,8 @@ export const ptDict: Dict = {
       `As mensagens do parceiro estão desligadas. Ele poderá escrever quando ${name} ligar nas configurações.`,
     composerLabel: "Mensagem",
     composerPlaceholder: "Digite uma mensagem",
-    composerHint: "Toque no ícone para mudar a expressão. Shift + Enter para enviar.",
+    composerHint: "Toque no ícone para mudar a expressão.",
+    composerHintShortcut: "Shift + Enter para enviar.",
     chooseSticker: "Escolher uma figurinha",
     sendMessage: "Enviar mensagem",
     cannotWrite:
