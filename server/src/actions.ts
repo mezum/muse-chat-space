@@ -912,13 +912,13 @@ async function dispatchAvatarRequests(
 // (relay never arrives, partner never starts) and then the request
 // sits at 依頼済み forever, because nothing re-sends it. Board reads
 // poll while a request is pending, so listBoard runs this check:
-// a request the partner has not acknowledged 10 minutes after the
+// a request the partner has not acknowledged 1.5 minutes after the
 // last dispatch, or one with no upload progress for 30 minutes, is
 // claimed by stamping dispatchedAt (conditional, so concurrent polls
 // cannot double-send) and dispatched again with a fresh dedupe key.
 // The claim stamp doubles as the cooldown: the next retry is at
 // least another interval away.
-const AVATAR_UNACKED_STALL_MS = 10 * 60 * 1000;
+const AVATAR_UNACKED_STALL_MS = 90 * 1000;
 const AVATAR_NO_PROGRESS_STALL_MS = 30 * 60 * 1000;
 
 async function redispatchStalledAvatarRequests(
