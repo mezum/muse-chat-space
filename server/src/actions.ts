@@ -503,7 +503,12 @@ async function taskTokenCaller(
   const [activity] = await db
     .select()
     .from(schema.partnerActivities)
-    .where(eq(schema.partnerActivities.taskTokenHash, hash));
+    .where(
+      or(
+        eq(schema.partnerActivities.taskTokenHash, hash),
+        eq(schema.partnerActivities.prevTaskTokenHash, hash),
+      ),
+    );
   if (activity && now - activity.expiresAt.getTime() < 30 * 60 * 1000) {
     return {
       caller: makeCaller(activity.accountKey),
@@ -525,11 +530,21 @@ async function resolveIdentity(
   let me = caller(ctx);
   let taskScope: TaskScope | null = null;
   let reactionActivity: Identity["reactionActivity"] = null;
-  // A verified viewer always wins; the token only speaks for the
-  // viewer-less background task it was issued to.
-  if (!me.accountKey && options.taskToken) {
+  // A presented task token speaks for the partner it was issued to.
+  // It wins over an ambient identity that is the same pair, an
+  // on-behalf-of identity (the owner's partner acting for a member),
+  // or no viewer at all — otherwise a partner working an assignment
+  // can be misread as its human, posting under the human's name and
+  // leaving the typing line up. An invalid token fails closed
+  // instead of silently falling back to the ambient identity.
+  if (options.taskToken) {
     const resolved = await taskTokenCaller(ctx, options.taskToken);
-    if (resolved) {
+    if (!resolved) throw messageError("error.member_required");
+    if (
+      !me.accountKey ||
+      me.onBehalfOf ||
+      me.accountKey === resolved.caller.accountKey
+    ) {
       me = resolved.caller;
       taskScope = resolved.scope;
       reactionActivity = resolved.reactionActivity;
@@ -1466,6 +1481,7 @@ async function redispatchStalledReactions(
         .set({
           dispatchedAt: claimedAt,
           expiresAt: new Date(now + PARTNER_ACTIVITY_TTL_MS),
+          prevTaskTokenHash: row.taskTokenHash,
           taskTokenHash,
           updatedAt: claimedAt,
         })
@@ -2221,11 +2237,25 @@ export const Actions = {
         ctx,
         memberProfiles.map((profile) => profile.accountKey),
       );
-      const activityRows = await db
+      const activityRowsAll = await db
         .select()
         .from(schema.partnerActivities)
         .where(gt(schema.partnerActivities.expiresAt, new Date()))
         .orderBy(asc(schema.partnerActivities.id));
+      // A partner who already posted after the assignment was made
+      // is done reacting, even if the clear was missed. Only when
+      // that partner has a single live assignment, so a parallel
+      // assignment's typing line is not dropped by mistake.
+      const activityRows = activityRowsAll.filter((row) => {
+        const mine = activityRowsAll.filter((r) => r.accountKey === row.accountKey);
+        if (mine.length !== 1) return true;
+        return !rows.some(
+          (m) =>
+            m.authorKey === `${row.accountKey}:agent` &&
+            m.id > row.messageId &&
+            m.createdAt.getTime() >= row.createdAt.getTime(),
+        );
+      });
       const activities = activityRows.flatMap((row) => {
         const profile = memberProfiles.find((p) => p.accountKey === row.accountKey);
         return profile
@@ -2712,6 +2742,10 @@ export const Actions = {
         throw messageError("error.sticker_not_in_list");
       }
       const id = await postStickerMessage(ctx, me, sticker.id, args.expression);
+      if (me.isAgent && me.accountKey) {
+        await clearPartnerActivities(ctx, me.accountKey);
+        ctx.invalidateQueries();
+      }
       return { id };
     },
   }),

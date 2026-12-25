@@ -43,6 +43,13 @@
       "when": 1798174800000,
       "tag": "0006_reaction_watchdog",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798175400000,
+      "tag": "0007_reaction_prev_token",
+      "breakpoints": true
     }
   ]
 }

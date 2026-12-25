@@ -385,6 +385,9 @@ export const partnerActivities = sqliteTable(
     // SHA-256 of the task token for this reaction assignment, for the
     // same viewer-less background task reason as avatar_requests.
     taskTokenHash: text("task_token_hash"),
+    // Previous token hash, kept valid across watchdog re-dispatch so
+    // a task already running with the old token can still post.
+    prevTaskTokenHash: text("prev_task_token_hash"),
     // Partner-to-partner conversation chain: the human message that
     // started it and how many partner hops deep this assignment is.
     // Depth bounds the chain so partners never accelerate each other.
