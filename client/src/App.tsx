@@ -80,6 +80,18 @@ setFailureNoticeText(
 type Board = ApiResponse<typeof api, "listBoard">;
 type Note = Board["messages"][number];
 
+// Optimistic sending: a message the person just sent, shown in the
+// log semi-transparent until the server confirms it. On failure it
+// stays as a failed message that can be resent (at the then-current
+// time) or discarded.
+type PendingMessage = {
+  tempId: string;
+  body: string;
+  expression: Expression;
+  createdAt: string;
+  status: "pending" | "failed";
+};
+
 // Short label for aria text and the pinned list, where a sticker message
 // has no body to quote.
 function noteLabel(note: Note): string {
@@ -295,39 +307,51 @@ export function App() {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const lastCountRef = useRef(0);
 
-  const add = useMutation({
-    mutationFn: () => api.addMessage({ body: body.trim(), expression }),
-    onSuccess: (result) => {
-      setBody("");
-      setExpression("normal");
-      setPickerOpen(false);
-      setStickerOpen(false);
-      setBodyError("");
-      // No "asked X to react" notice: the typing line above the
-      // composer already shows who is reacting.
-      setNotice(result.notified ? dict.board.importantNotified : "");
-      nearBottomRef.current = true;
+  // Optimistic sending (text messages): the message appears in the
+  // log at once, semi-transparent, and the composer clears right
+  // away — no waiting on the round trip. Success swaps in the
+  // server copy (via refetch) and clears the translucency; failure
+  // keeps the entry as a failed message with resend/discard.
+  const [pendingMessages, setPendingMessages] = useState<PendingMessage[]>([]);
+  const sendPending = useCallback(
+    async (entry: PendingMessage) => {
+      try {
+        const result = await api.addMessage({
+          body: entry.body,
+          expression: entry.expression,
+        });
+        // No "asked X to react" notice: the typing line above the
+        // composer already shows who is reacting.
+        if (result.notified) setNotice(dict.board.importantNotified);
+        // Refetch first so the server copy is in place before the
+        // optimistic one disappears (no flicker, no duplicate).
+        await queryClient.refetchQueries({ queryKey: ["board"] }).catch(() => null);
+        setPendingMessages((prev) => prev.filter((m) => m.tempId !== entry.tempId));
+      } catch {
+        setPendingMessages((prev) =>
+          prev.map((m) =>
+            m.tempId === entry.tempId ? { ...m, status: "failed" as const } : m,
+          ),
+        );
+      }
     },
-    onError,
-    onSettled: invalidate,
-  });
-
-  // While a text message is sending, the composer is disabled. When
-  // the send finishes (success or failure) it becomes active again,
-  // and focus returns to it only when the message was sent with
-  // Shift+Enter (not the send button) — after a send-button
-  // tap, refocusing would pop the phone keyboard back up.
-  const wasSendingRef = useRef(false);
-  const sentViaShiftEnterRef = useRef(false);
-  useEffect(() => {
-    if (add.isPending) {
-      wasSendingRef.current = true;
-    } else if (wasSendingRef.current) {
-      wasSendingRef.current = false;
-      if (sentViaShiftEnterRef.current) composerRef.current?.focus();
-      sentViaShiftEnterRef.current = false;
-    }
-  }, [add.isPending]);
+    [queryClient],
+  );
+  const resendPending = (entry: PendingMessage) => {
+    // Resending stamps the message with the current time.
+    const fresh: PendingMessage = {
+      ...entry,
+      createdAt: new Date().toISOString(),
+      status: "pending",
+    };
+    setPendingMessages((prev) =>
+      prev.map((m) => (m.tempId === entry.tempId ? fresh : m)),
+    );
+    nearBottomRef.current = true;
+    void sendPending(fresh);
+  };
+  const discardPending = (tempId: string) =>
+    setPendingMessages((prev) => prev.filter((m) => m.tempId !== tempId));
 
   const requestUpdate = useMutation({
     mutationFn: () =>
@@ -462,10 +486,26 @@ export function App() {
       if (fromPanel) setNotice(dict.board.writeFirst);
       return;
     }
-    if (!add.isPending) {
-      sentViaShiftEnterRef.current = viaShiftEnter;
-      add.mutate();
-    }
+    const entry: PendingMessage = {
+      tempId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      body: body.trim(),
+      expression,
+      createdAt: new Date().toISOString(),
+      status: "pending",
+    };
+    setPendingMessages((prev) => [...prev, entry]);
+    setBody("");
+    setExpression("normal");
+    setPickerOpen(false);
+    setStickerOpen(false);
+    setBodyError("");
+    setNotice("");
+    nearBottomRef.current = true;
+    void sendPending(entry);
+    // Focus returns to the composer only when the message was sent
+    // with Shift+Enter (not the send button) — after a send-button
+    // tap, refocusing would pop the phone keyboard back up.
+    if (viaShiftEnter) composerRef.current?.focus();
   };
 
   const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -525,21 +565,36 @@ export function App() {
     () => allNotes.filter((n) => !hideSeen || !n.seenBy.some((r) => r.key === meKey)),
     [allNotes, hideSeen, meKey],
   );
+  // Hide an optimistic entry once polling has already brought in its
+  // server copy (same author/body within two minutes), so the two
+  // never show side by side; the entry itself is removed on success.
+  const visiblePending = pendingMessages.filter(
+    (m) =>
+      m.status === "failed" ||
+      !allNotes.some(
+        (n) =>
+          n.authorKey === meKey &&
+          n.body === m.body &&
+          Math.abs(new Date(n.createdAt).getTime() - new Date(m.createdAt).getTime()) <
+            120_000,
+      ),
+  );
 
   // Keep the newest message in view: on first load, after sending, and when a
   // new message arrives while already reading near the bottom.
   useEffect(() => {
     const el = timelineRef.current;
     if (!el || !board.data) return;
-    const grew = allNotes.length > lastCountRef.current;
-    lastCountRef.current = allNotes.length;
+    const grew =
+      allNotes.length + pendingMessages.length > lastCountRef.current;
+    lastCountRef.current = allNotes.length + pendingMessages.length;
     if (firstLoadRef.current) {
       firstLoadRef.current = false;
       el.scrollTop = el.scrollHeight;
     } else if (grew && nearBottomRef.current) {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
-  }, [board.data, allNotes.length]);
+  }, [board.data, allNotes.length, pendingMessages.length]);
 
   useEffect(() => {
     const el = timelineRef.current;
@@ -1011,6 +1066,59 @@ export function App() {
                 </li>
               );
             })}
+            {visiblePending.map((entry) => (
+              <li key={entry.tempId} className="mt-4">
+                <div
+                  className={`flex items-start gap-2 ${
+                    entry.status === "pending" ? "opacity-50" : ""
+                  }`}
+                >
+                  <Avatar
+                    label={me?.label ?? ""}
+                    expression={entry.expression}
+                    size={44}
+                    avatar={me?.avatar}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[var(--wall-dim)]">
+                      {me?.label} {timeLabel(entry.createdAt)}
+                    </p>
+                    <div
+                      className={`mt-0.5 rounded-2xl px-3.5 py-2 text-base break-words whitespace-pre-wrap ${
+                        entry.status === "failed"
+                          ? "bg-[var(--surface)] text-[var(--text)] ring-1 ring-[var(--danger)]"
+                          : "bg-[var(--accent)]/15 text-[var(--text)]"
+                      }`}
+                    >
+                      {entry.body}
+                    </div>
+                    {entry.status === "pending" ? (
+                      <p className="mt-1 text-xs text-[var(--wall-dim)]">
+                        {dict.board.sendingMessage}
+                      </p>
+                    ) : (
+                      <p className="mt-1 flex items-center gap-2 text-xs font-bold text-[var(--danger)]">
+                        {dict.board.sendFailed}
+                        <button
+                          type="button"
+                          onClick={() => resendPending(entry)}
+                          className="rounded-full bg-[var(--accent)] px-3 py-1 font-bold text-[var(--on-accent)]"
+                        >
+                          {dict.board.resendMessage}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => discardPending(entry.tempId)}
+                          className="rounded-full bg-[var(--surface)] px-3 py-1 font-bold text-[var(--text)] ring-1 ring-[var(--border)]"
+                        >
+                          {dict.board.discardMessage}
+                        </button>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
           </ol>
         </main>
       </div>
@@ -1063,7 +1171,7 @@ export function App() {
                   onExpressionChange={setExpression}
                   uploading={uploadSticker.isPending}
                   bulkProgress={bulkProgress}
-                  sendingMessage={add.isPending}
+                  sendingMessage={false}
                   canSendMessage={body.trim().length > 0}
                   onSendMessage={() => submit(undefined, true)}
                   onUpload={onUploadSticker}
@@ -1116,7 +1224,6 @@ export function App() {
                     <textarea
                       {...FIELDS.addMessage.body}
                       ref={composerRef}
-                      disabled={add.isPending}
                       id="note-body"
                       value={body}
                       onChange={(event) => {
@@ -1148,7 +1255,6 @@ export function App() {
                   </div>
                   <button
                     type="submit"
-                    disabled={add.isPending}
                     aria-label={dict.board.sendMessage}
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow transition hover:brightness-105 disabled:opacity-50"
                   >

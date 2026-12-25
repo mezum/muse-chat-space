@@ -112,6 +112,10 @@ export const zhDict: Dict = {
     composerPlaceholder: "输入消息",
     composerHint: "点击头像可更换表情。",
     composerHintShortcut: "Shift + Enter 发送。",
+    sendingMessage: "发送中…",
+    sendFailed: "发送失败",
+    resendMessage: "重新发送",
+    discardMessage: "放弃",
     chooseSticker: "选择贴纸",
     sendMessage: "发送消息",
     cannotWrite:

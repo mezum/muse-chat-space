@@ -120,6 +120,10 @@ export const deDict: Dict = {
     composerPlaceholder: "Nachricht eingeben",
     composerHint: "Tippe aufs Symbol, um den Ausdruck zu wechseln.",
     composerHintShortcut: "Umschalt + Eingabe zum Senden.",
+    sendingMessage: "Wird gesendet…",
+    sendFailed: "Senden fehlgeschlagen",
+    resendMessage: "Erneut senden",
+    discardMessage: "Verwerfen",
     chooseSticker: "Sticker wählen",
     sendMessage: "Nachricht senden",
     cannotWrite:

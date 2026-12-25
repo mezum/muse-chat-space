@@ -118,6 +118,10 @@ export const jaDict = {
     composerPlaceholder: "メッセージを入力",
     composerHint: "アイコンをタップすると表情変更。",
     composerHintShortcut: "Shift + Enter で送信。",
+    sendingMessage: "送信中…",
+    sendFailed: "送信できませんでした",
+    resendMessage: "再送する",
+    discardMessage: "破棄する",
     chooseSticker: "ステッカーを選ぶ",
     sendMessage: "メッセージを送る",
     cannotWrite:

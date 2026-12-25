@@ -113,6 +113,10 @@ export const hiDict: Dict = {
     composerPlaceholder: "संदेश लिखें",
     composerHint: "आइकन दबाने से भाव बदलता है।",
     composerHintShortcut: "Shift + Enter से भेजें।",
+    sendingMessage: "भेजा जा रहा है…",
+    sendFailed: "भेज नहीं सके",
+    resendMessage: "फिर भेजें",
+    discardMessage: "हटाएँ",
     chooseSticker: "स्टिकर चुनें",
     sendMessage: "संदेश भेजें",
     cannotWrite:

@@ -125,6 +125,10 @@ export const esDict: Dict = {
     composerPlaceholder: "Escribe un mensaje",
     composerHint: "Toca tu icono para cambiar de expresión.",
     composerHintShortcut: "Shift + Enter para enviar.",
+    sendingMessage: "Enviando…",
+    sendFailed: "No se pudo enviar",
+    resendMessage: "Reenviar",
+    discardMessage: "Descartar",
     chooseSticker: "Elegir una pegatina",
     sendMessage: "Enviar mensaje",
     cannotWrite:

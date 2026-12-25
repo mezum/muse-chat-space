@@ -125,6 +125,10 @@ export const enDict: Dict = {
     composerPlaceholder: "Type a message",
     composerHint: "Tap your icon to change expression.",
     composerHintShortcut: "Shift + Enter to send.",
+    sendingMessage: "Sending…",
+    sendFailed: "Couldn't send",
+    resendMessage: "Resend",
+    discardMessage: "Discard",
     chooseSticker: "Choose a sticker",
     sendMessage: "Send message",
     cannotWrite:

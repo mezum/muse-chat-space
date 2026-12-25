@@ -112,6 +112,10 @@ export const koDict: Dict = {
     composerPlaceholder: "메시지 입력",
     composerHint: "아이콘을 탭하면 표정이 바뀌어요.",
     composerHintShortcut: "Shift + Enter로 전송.",
+    sendingMessage: "전송 중…",
+    sendFailed: "전송하지 못했어요",
+    resendMessage: "다시 보내기",
+    discardMessage: "버리기",
     chooseSticker: "스티커 고르기",
     sendMessage: "메시지 보내기",
     cannotWrite:

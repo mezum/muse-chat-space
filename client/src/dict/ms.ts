@@ -113,6 +113,10 @@ export const msDict: Dict = {
     composerPlaceholder: "Tulis mesej",
     composerHint: "Ketik ikon untuk tukar ekspresi.",
     composerHintShortcut: "Shift + Enter untuk hantar.",
+    sendingMessage: "Menghantar…",
+    sendFailed: "Tidak dapat dihantar",
+    resendMessage: "Hantar semula",
+    discardMessage: "Buang",
     chooseSticker: "Pilih pelekat",
     sendMessage: "Hantar mesej",
     cannotWrite:

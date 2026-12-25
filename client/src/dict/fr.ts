@@ -120,6 +120,10 @@ export const frDict: Dict = {
     composerPlaceholder: "Écris un message",
     composerHint: "Touche l'icône pour changer d'expression.",
     composerHintShortcut: "Maj + Entrée pour envoyer.",
+    sendingMessage: "Envoi…",
+    sendFailed: "Échec de l'envoi",
+    resendMessage: "Renvoyer",
+    discardMessage: "Supprimer",
     chooseSticker: "Choisir un autocollant",
     sendMessage: "Envoyer le message",
     cannotWrite:

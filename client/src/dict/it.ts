@@ -104,6 +104,10 @@ export const itDict: Dict = {
     composerPlaceholder: "Scrivi un messaggio",
     composerHint: "Tocca l'icona per cambiare espressione.",
     composerHintShortcut: "Shift + Invio per inviare.",
+    sendingMessage: "Invio…",
+    sendFailed: "Invio non riuscito",
+    resendMessage: "Invia di nuovo",
+    discardMessage: "Scarta",
     chooseSticker: "Scegli uno sticker",
     sendMessage: "Invia messaggio",
     cannotWrite:

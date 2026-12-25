@@ -104,6 +104,10 @@ export const ptDict: Dict = {
     composerPlaceholder: "Digite uma mensagem",
     composerHint: "Toque no ícone para mudar a expressão.",
     composerHintShortcut: "Shift + Enter para enviar.",
+    sendingMessage: "A enviar…",
+    sendFailed: "Não foi possível enviar",
+    resendMessage: "Reenviar",
+    discardMessage: "Descartar",
     chooseSticker: "Escolher uma figurinha",
     sendMessage: "Enviar mensagem",
     cannotWrite:
