@@ -119,6 +119,8 @@ export const koDict: Dict = {
     importantNotified:
       "중요한 메시지로, 발언자 이외의 모두에게 내용과 함께 알렸어요.",
     typing: (name: string) => `${name}님이 입력 중…`,
+    reactionUndelivered: (name: string) => `${name}님에게 요청이 전달되지 않았을 수 있어요`,
+    resendReaction: "다시 보내기",
     reactionRequested: (names: string) => `${names}님에게 반응을 부탁했어요`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner}님이 ${target}님의 아이콘을 생성 중: ${done}/${total} (요청 후 ${minutes}분)`,

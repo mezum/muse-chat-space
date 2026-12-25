@@ -120,6 +120,8 @@ export const hiDict: Dict = {
     importantNotified:
       "इसे ज़रूरी संदेश मानकर, लिखने वाले को छोड़कर सबको संदेश सहित सूचना भेज दी गई है।",
     typing: (name: string) => `${name} लिख रहे हैं…`,
+    reactionUndelivered: (name: string) => `${name} को अनुरोध शायद नहीं पहुँचा`,
+    resendReaction: "फिर भेजें",
     reactionRequested: (names: string) => `${names} से प्रतिक्रिया देने को कहा गया`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} ${target} का आइकन बना रहे हैं: ${done}/${total} (अनुरोध के ${minutes} मिनट बाद)`,

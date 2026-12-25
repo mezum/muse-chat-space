@@ -127,6 +127,8 @@ export const deDict: Dict = {
     importantNotified:
       "Als wichtige Nachricht wurden alle außer dem Absender mit dem Inhalt benachrichtigt.",
     typing: (name: string) => `${name} schreibt…`,
+    reactionUndelivered: (name: string) => `Die Anfrage an ${name} wurde vielleicht nicht zugestellt`,
+    resendReaction: "Erneut senden",
     reactionRequested: (names: string) => `${names} wurde um eine Reaktion gebeten`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} erstellt das Symbol von ${target}: ${done}/${total} (${minutes} Min. seit der Anfrage)`,

@@ -120,6 +120,8 @@ export const msDict: Dict = {
     importantNotified:
       "Sebagai mesej penting, semua orang selain penulis telah dimaklumkan bersama kandungannya.",
     typing: (name: string) => `${name} sedang menaip…`,
+    reactionUndelivered: (name: string) => `Permintaan kepada ${name} mungkin tidak sampai`,
+    resendReaction: "Hantar semula",
     reactionRequested: (names: string) => `Telah meminta ${names} memberi reaksi`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} sedang menjana ikon ${target}: ${done}/${total} (${minutes} minit sejak permintaan)`,

@@ -134,6 +134,7 @@ export function App() {
       const data = query.state.data;
       const busy =
         (data?.activities.length ?? 0) > 0 ||
+        (data?.failedReactions.length ?? 0) > 0 ||
         (data?.members.some(
           (m) =>
             m.humanAvatarRequest?.status === "pending" ||
@@ -1104,6 +1105,11 @@ export function App() {
 // the always-visible counterpart of the per-icon status in settings,
 // so a long generation never looks like nothing is happening.
 function PartnerStatusLines({ board }: { board: Board }) {
+  const queryClient = useQueryClient();
+  const resend = useMutation({
+    mutationFn: (activityId: number) => api.resendReaction({ activityId }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["board"] }),
+  });
   // Never let a typing line outlive its expiry, even between polls.
   const typingNames = [
     ...new Set(
@@ -1137,7 +1143,10 @@ function PartnerStatusLines({ board }: { board: Board }) {
       }
     }
   }
-  if (typingNames.length === 0 && iconLines.length === 0) return null;
+  const failed = board.failedReactions;
+  if (typingNames.length === 0 && iconLines.length === 0 && failed.length === 0) {
+    return null;
+  }
   return (
     <div aria-live="polite" className="pb-1.5">
       {typingNames.map((name) => (
@@ -1148,6 +1157,24 @@ function PartnerStatusLines({ board }: { board: Board }) {
       {iconLines.map((line) => (
         <p key={line} className="text-sm text-[var(--wall-dim)]">
           {line}
+        </p>
+      ))}
+      {failed.map((item) => (
+        <p
+          key={item.id}
+          className="flex items-center gap-2 text-sm text-[var(--wall-dim)]"
+        >
+          <span>{dict.board.reactionUndelivered(item.partnerName)}</span>
+          {(board.me.isOwner || board.me.key === item.authorKey) && (
+            <button
+              type="button"
+              disabled={resend.isPending}
+              onClick={() => resend.mutate(item.id)}
+              className="shrink-0 rounded-full border border-[var(--wall-dim)]/40 px-2.5 py-0.5 text-xs font-bold text-[var(--wall-text)] disabled:opacity-50"
+            >
+              {dict.board.resendReaction}
+            </button>
+          )}
         </p>
       ))}
     </div>

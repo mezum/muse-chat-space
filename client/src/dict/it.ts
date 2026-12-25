@@ -111,6 +111,8 @@ export const itDict: Dict = {
     importantNotified:
       "È stato notificato come messaggio importante, con il contenuto, a tutti tranne chi l'ha scritto.",
     typing: (name: string) => `${name} sta scrivendo…`,
+    reactionUndelivered: (name: string) => `La richiesta a ${name} potrebbe non essere stata consegnata`,
+    resendReaction: "Invia di nuovo",
     reactionRequested: (names: string) => `Chiesta una reazione a ${names}`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} sta generando l'icona di ${target}: ${done}/${total} (${minutes} min dalla richiesta)`,

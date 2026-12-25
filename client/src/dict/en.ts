@@ -132,6 +132,8 @@ export const enDict: Dict = {
     importantNotified:
       "Marked as important, so everyone except the sender was notified with the contents.",
     typing: (name: string) => `${name} is typing…`,
+    reactionUndelivered: (name: string) => `The request to ${name} may not have been delivered`,
+    resendReaction: "Resend",
     reactionRequested: (names: string) => `Asked ${names} to react`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} is generating ${target}'s icon: ${done}/${total} (${minutes} min since the request)`,

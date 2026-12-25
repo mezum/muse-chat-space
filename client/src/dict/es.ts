@@ -132,6 +132,8 @@ export const esDict: Dict = {
     importantNotified:
       "Se marcó como importante, así que se avisó a todos menos a quien lo escribió, junto con el contenido.",
     typing: (name: string) => `${name} está escribiendo…`,
+    reactionUndelivered: (name: string) => `Es posible que la solicitud a ${name} no se haya entregado`,
+    resendReaction: "Reenviar",
     reactionRequested: (names: string) => `Se pidió a ${names} que reaccione`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} está generando el icono de ${target}: ${done}/${total} (${minutes} min desde la solicitud)`,

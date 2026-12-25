@@ -111,6 +111,8 @@ export const ptDict: Dict = {
     importantNotified:
       "Foi notificado como mensagem importante, com o conteúdo, para todos menos quem escreveu.",
     typing: (name: string) => `${name} está digitando…`,
+    reactionUndelivered: (name: string) => `O pedido para ${name} pode não ter sido entregue`,
+    resendReaction: "Reenviar",
     reactionRequested: (names: string) => `Foi pedido a ${names} que reaja`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} está gerando o ícone de ${target}: ${done}/${total} (${minutes} min desde o pedido)`,

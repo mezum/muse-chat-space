@@ -125,6 +125,8 @@ export const jaDict = {
     importantNotified:
       "重要なメッセージとして、発言者以外の皆に内容と一緒に通知しました。",
     typing: (name: string) => `${name}が入力中…`,
+    reactionUndelivered: (name: string) => `${name}への依頼が届いていないかもしれません`,
+    resendReaction: "再送する",
     reactionRequested: (names: string) => `${names}に反応をお願いしました`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner}が${target}のアイコンを生成中: ${done}/${total}（依頼から${minutes}分）`,

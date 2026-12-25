@@ -127,6 +127,8 @@ export const frDict: Dict = {
     importantNotified:
       "Message important : tout le monde sauf l'auteur a été prévenu, avec son contenu.",
     typing: (name: string) => `${name} est en train d'écrire…`,
+    reactionUndelivered: (name: string) => `La demande à ${name} n\u2019a peut-être pas été livrée`,
+    resendReaction: "Renvoyer",
     reactionRequested: (names: string) => `Réaction demandée à ${names}`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} génère l'icône de ${target} : ${done}/${total} (${minutes} min depuis la demande)`,

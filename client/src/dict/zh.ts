@@ -119,6 +119,8 @@ export const zhDict: Dict = {
     importantNotified:
       "已作为重要消息，连同内容一起通知了发言者以外的所有人。",
     typing: (name: string) => `${name}正在输入…`,
+    reactionUndelivered: (name: string) => `给${name}的请求可能没有送达`,
+    resendReaction: "重新发送",
     reactionRequested: (names: string) => `已请${names}做出反应`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner}正在生成${target}的头像：${done}/${total}（请求后${minutes}分钟）`,

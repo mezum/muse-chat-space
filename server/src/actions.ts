@@ -1338,13 +1338,18 @@ async function triageAndDispatch(
   // Typing rows first, so the wait is visible even while the task is
   // still starting or being relayed.
   const reactionTokens = new Map<string, string>();
+  const relayTokens = new Map<string, string>();
   if (reacting.length > 0) {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
     for (const profile of reacting) {
       const token = newTaskToken();
       reactionTokens.set(profile.accountKey, token);
+      const relayToken = newTaskToken();
+      relayTokens.set(profile.accountKey, relayToken);
       const taskTokenHash = await hashTaskToken(token);
+      const relayTokenHash = await hashTaskToken(relayToken);
+      const casual = profile.accountKey === casualAccountKey;
       await db
         .insert(schema.partnerActivities)
         .values({
@@ -1355,10 +1360,14 @@ async function triageAndDispatch(
           originMessageId: message.id,
           chainDepth: 0,
           dispatchedAt: now,
+          deliveryState: "dispatched",
+          attempts: 1,
+          casual,
+          relayTokenHash,
         })
         .onConflictDoUpdate({
           target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-          set: { updatedAt: now, expiresAt, taskTokenHash, originMessageId: message.id, chainDepth: 0, dispatchedAt: now, acknowledgedAt: null },
+          set: { updatedAt: now, expiresAt, taskTokenHash, originMessageId: message.id, chainDepth: 0, dispatchedAt: now, acknowledgedAt: null, deliveryState: "dispatched", attempts: 1, casual, relayTokenHash, prevRelayTokenHash: null, relayedAt: null, failedAt: null },
         });
     }
     ctx.invalidateQueries();
@@ -1376,6 +1385,7 @@ async function triageAndDispatch(
       systemName: profile.systemName,
       partnerName: profile.partnerName,
       taskToken: reactionTokens.get(profile.accountKey) ?? "",
+      relayToken: relayTokens.get(profile.accountKey) ?? "",
       casual: profile.accountKey === casualAccountKey,
     })),
     notice: notify
@@ -1419,7 +1429,7 @@ async function triageAndDispatch(
   if (reacting.length > 0) {
     await db
       .update(schema.partnerActivities)
-      .set({ dispatchedAt: new Date(Date.now() - REACTION_UNACKED_STALL_MS) })
+      .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
       .where(eq(schema.partnerActivities.messageId, message.id));
     ctx.invalidateQueries();
     return dispatched;
@@ -1441,37 +1451,125 @@ async function clearPartnerActivities(ctx: Ctx, accountKey: string): Promise<voi
 }
 
 
-// Stall watchdog for reaction assignments, mirroring the icon one:
-// the dispatch task can be lost before it reaches the owner's
-// partner (or the relay), leaving only a typing line. Board reads
-// poll while activities exist, so listBoard re-dispatches an
-// assignment the partner has not acknowledged 1.5 minutes after
-// dispatch, with a fresh token and dedupe key. Retries stop 30
-// minutes after the assignment was created.
-const REACTION_UNACKED_STALL_MS = 90 * 1000;
-const REACTION_RETRY_WINDOW_MS = 30 * 60 * 1000;
+// Delivery watchdog for reaction assignments, mirroring the icon
+// one: the dispatch task can be lost before it reaches the owner's
+// partner (or the relay), leaving only a typing line. Each
+// assignment records its delivery state (dispatched -> relayed ->
+// acknowledged, or failed) and attempt count. An assignment the
+// target partner has not acknowledged is re-dispatched with backoff
+// (1.5, 3, 6, then 12 minutes; at most 5 attempts). Casual
+// assignments (random chime-in, partner chain) retry once, then end
+// quietly. An exhausted named/question/request assignment is marked
+// failed and surfaced on the board with a resend button instead of
+// vanishing. Board reads run a pass while polling, and a per-minute
+// schedule (runDeliveryWatchdog) runs the same pass so delivery
+// progresses even while nobody has the board open.
+const REACTION_RETRY_DELAYS_MS = [90_000, 180_000, 360_000, 720_000];
+const REACTION_MAX_ATTEMPTS = 5;
+const REACTION_CASUAL_MAX_ATTEMPTS = 2;
+const REACTION_FAILED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+function reactionRetryDelayMs(attempts: number): number {
+  const index = Math.min(Math.max(attempts - 1, 0), REACTION_RETRY_DELAYS_MS.length - 1);
+  return REACTION_RETRY_DELAYS_MS[index] ?? 90_000;
+}
+
+function reactionMaxAttempts(casual: boolean): number {
+  return casual ? REACTION_CASUAL_MAX_ATTEMPTS : REACTION_MAX_ATTEMPTS;
+}
+
+// One dispatch task for a single reaction assignment (watchdog
+// re-dispatch and manual resend share this shape).
+function singleReactionTask(
+  profiles: ProfileData[],
+  profile: ProfileData,
+  message: { id: number; body: string; authorLabel: string },
+  taskToken: string,
+  relayToken: string,
+  casual: boolean,
+): string {
+  const ownerProfile = profiles.find((p) => p.accountKey === "owner");
+  return messageDispatchTask({
+    ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
+    ownerPartnerName: ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
+    authorLabel: message.authorLabel,
+    body: message.body,
+    messageId: message.id,
+    reactions: [
+      {
+        isOwner: profile.accountKey === "owner",
+        displayName: profile.displayName,
+        systemName: profile.systemName,
+        partnerName: profile.partnerName,
+        taskToken,
+        relayToken,
+        casual,
+      },
+    ],
+    notice: null,
+  });
+}
 
 async function redispatchStalledReactions(
   ctx: Ctx,
   profiles: ProfileData[],
-): Promise<void> {
+): Promise<{ redispatched: number; failed: number }> {
+  const result = { redispatched: 0, failed: 0 };
   try {
     const db = ctx.db<typeof schema>();
     const now = Date.now();
+    // Failed rows linger for the resend button, then are cleaned up.
+    await db
+      .delete(schema.partnerActivities)
+      .where(
+        and(
+          eq(schema.partnerActivities.deliveryState, "failed"),
+          lt(schema.partnerActivities.failedAt, new Date(now - REACTION_FAILED_KEEP_MS)),
+        ),
+      );
     const rows = await db
       .select()
       .from(schema.partnerActivities)
-      .where(isNull(schema.partnerActivities.acknowledgedAt));
-    const stalled = rows.filter((r) => {
-      const lastDispatch = (r.dispatchedAt ?? r.createdAt).getTime();
-      return (
-        now - lastDispatch >= REACTION_UNACKED_STALL_MS &&
-        now - r.createdAt.getTime() < REACTION_RETRY_WINDOW_MS
+      .where(
+        and(
+          isNull(schema.partnerActivities.acknowledgedAt),
+          ne(schema.partnerActivities.deliveryState, "failed"),
+        ),
       );
-    });
-    if (stalled.length === 0) return;
-    const ownerProfile = profiles.find((p) => p.accountKey === "owner");
-    for (const row of stalled) {
+    for (const row of rows) {
+      const delay = reactionRetryDelayMs(row.attempts);
+      const lastDispatch = (row.dispatchedAt ?? row.createdAt).getTime();
+      if (now - lastDispatch < delay) continue;
+      if (row.attempts >= reactionMaxAttempts(row.casual)) {
+        if (row.casual) {
+          // Optional chime-in: end quietly, no undelivered notice.
+          await db
+            .delete(schema.partnerActivities)
+            .where(eq(schema.partnerActivities.id, row.id));
+        } else {
+          const marked = await db
+            .update(schema.partnerActivities)
+            .set({
+              deliveryState: "failed",
+              failedAt: new Date(now),
+              expiresAt: new Date(now),
+              updatedAt: new Date(now),
+            })
+            .where(
+              and(
+                eq(schema.partnerActivities.id, row.id),
+                isNull(schema.partnerActivities.acknowledgedAt),
+                ne(schema.partnerActivities.deliveryState, "failed"),
+              ),
+            )
+            .returning();
+          if (marked.length > 0) {
+            result.failed += 1;
+            ctx.invalidateQueries();
+          }
+        }
+        continue;
+      }
       const profile = profiles.find((p) => p.accountKey === row.accountKey);
       if (!profile) continue;
       const [message] = await db
@@ -1480,58 +1578,66 @@ async function redispatchStalledReactions(
         .where(eq(schema.messages.id, row.messageId));
       if (!message) continue;
       const token = newTaskToken();
-      const taskTokenHash = await hashTaskToken(token);
+      const relayToken = newTaskToken();
       const claimedAt = new Date(now);
+      // Conditional claim: only one concurrent pass re-dispatches.
       const claimed = await db
         .update(schema.partnerActivities)
         .set({
           dispatchedAt: claimedAt,
           expiresAt: new Date(now + PARTNER_ACTIVITY_TTL_MS),
           prevTaskTokenHash: row.taskTokenHash,
-          taskTokenHash,
+          taskTokenHash: await hashTaskToken(token),
+          prevRelayTokenHash: row.relayTokenHash,
+          relayTokenHash: await hashTaskToken(relayToken),
+          deliveryState: "dispatched",
+          relayedAt: null,
+          attempts: row.attempts + 1,
           updatedAt: claimedAt,
         })
         .where(
           and(
             eq(schema.partnerActivities.id, row.id),
             isNull(schema.partnerActivities.acknowledgedAt),
+            ne(schema.partnerActivities.deliveryState, "failed"),
             or(
               isNull(schema.partnerActivities.dispatchedAt),
-              lt(
-                schema.partnerActivities.dispatchedAt,
-                new Date(now - REACTION_UNACKED_STALL_MS),
-              ),
+              lt(schema.partnerActivities.dispatchedAt, new Date(now - delay)),
             ),
           ),
         )
         .returning();
       if (claimed.length === 0) continue;
-      const task = messageDispatchTask({
-        ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
-        ownerPartnerName:
-          ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
-        authorLabel: message.authorLabel,
-        body: message.body,
-        messageId: message.id,
-        reactions: [
+      let accepted = false;
+      try {
+        const spawned = await ctx.agent.spawnTask(
+          singleReactionTask(profiles, profile, message, token, relayToken, row.casual),
           {
-            isOwner: profile.accountKey === "owner",
-            displayName: profile.displayName,
-            systemName: profile.systemName,
-            partnerName: profile.partnerName,
-            taskToken: token,
-            casual: row.chainDepth > 0,
+            dedupeKey: `message-board-reaction-retry-${row.id}-${row.attempts + 1}-${Math.floor(now / 60_000)}`,
           },
-        ],
-        notice: null,
-      });
-      await ctx.agent.spawnTask(task, {
-        dedupeKey: `message-board-reaction-retry-${row.id}-${Math.floor(now / 60_000)}`,
-      });
+        );
+        accepted = spawned.ok;
+      } catch {
+        accepted = false;
+      }
+      if (accepted) {
+        result.redispatched += 1;
+      } else {
+        // Not accepted: do not burn the attempt; back-date so the
+        // next pass (board read or schedule) tries again at once.
+        await db
+          .update(schema.partnerActivities)
+          .set({
+            attempts: row.attempts,
+            dispatchedAt: new Date(now - delay),
+          })
+          .where(eq(schema.partnerActivities.id, row.id));
+      }
     }
   } catch {
     // A failed watchdog pass must never fail the board read.
   }
+  return result;
 }
 
 // After a partner posts in reaction to a message: mark the origin
@@ -1553,7 +1659,12 @@ async function afterPartnerPost(
     const [row] = await db
       .select()
       .from(schema.partnerActivities)
-      .where(eq(schema.partnerActivities.accountKey, me.accountKey))
+      .where(
+        and(
+          eq(schema.partnerActivities.accountKey, me.accountKey),
+          ne(schema.partnerActivities.deliveryState, "failed"),
+        ),
+      )
       .orderBy(desc(schema.partnerActivities.id));
     if (row) {
       activity = {
@@ -1614,7 +1725,9 @@ async function afterPartnerPost(
     if (!picked) return [];
     const ownerProfile = profiles.find((profile) => profile.accountKey === "owner");
     const token = newTaskToken();
+    const relayToken = newTaskToken();
     const taskTokenHash = await hashTaskToken(token);
+    const relayTokenHash = await hashTaskToken(relayToken);
     const now = new Date();
     await db
       .insert(schema.partnerActivities)
@@ -1626,6 +1739,10 @@ async function afterPartnerPost(
         originMessageId: originId,
         chainDepth: activity.chainDepth + 1,
         dispatchedAt: now,
+        deliveryState: "dispatched",
+        attempts: 1,
+        casual: true,
+        relayTokenHash,
       })
       .onConflictDoUpdate({
         target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
@@ -1637,6 +1754,13 @@ async function afterPartnerPost(
           chainDepth: activity.chainDepth + 1,
           dispatchedAt: now,
           acknowledgedAt: null,
+          deliveryState: "dispatched",
+          attempts: 1,
+          casual: true,
+          relayTokenHash,
+          prevRelayTokenHash: null,
+          relayedAt: null,
+          failedAt: null,
         },
       });
     const task = messageDispatchTask({
@@ -1652,6 +1776,7 @@ async function afterPartnerPost(
           systemName: picked.systemName,
           partnerName: picked.partnerName,
           taskToken: token,
+          relayToken,
           casual: true,
         },
       ],
@@ -1661,8 +1786,11 @@ async function afterPartnerPost(
       dedupeKey: `message-board-partner-chain-${posted.id}`,
     });
     if (!result.ok) {
+      // Keep the row (back-dated) so the delivery watchdog retries
+      // once instead of the invitation vanishing silently.
       await db
-        .delete(schema.partnerActivities)
+        .update(schema.partnerActivities)
+        .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
         .where(
           and(
             eq(schema.partnerActivities.accountKey, picked.accountKey),
@@ -2103,6 +2231,18 @@ export const Actions = {
           expiresAt: z.string(),
         }),
       ),
+      // Reaction assignments whose delivery retries ran out. The
+      // client shows an undelivered notice with a resend button
+      // (poster or owner) instead of the typing line just expiring.
+      failedReactions: z.array(
+        z.object({
+          id: z.number(),
+          accountKey: z.string(),
+          partnerName: z.string(),
+          messageId: z.number(),
+          authorKey: z.string(),
+        }),
+      ),
       messages: z.array(
         z.object({
           id: z.number(),
@@ -2160,6 +2300,7 @@ export const Actions = {
           },
           members: [],
           activities: [],
+          failedReactions: [],
           messages: [],
         };
       }
@@ -2275,6 +2416,29 @@ export const Actions = {
             ]
           : [];
       });
+      const failedRows = await db
+        .select()
+        .from(schema.partnerActivities)
+        .where(eq(schema.partnerActivities.deliveryState, "failed"))
+        .orderBy(asc(schema.partnerActivities.id));
+      const failedAuthorByMessage = new Map(
+        rows.map((row) => [row.id, row.authorKey] as const),
+      );
+      const failedReactions = failedRows.flatMap((row) => {
+        const profile = memberProfiles.find((p) => p.accountKey === row.accountKey);
+        const authorKey = failedAuthorByMessage.get(row.messageId);
+        return profile && authorKey !== undefined
+          ? [
+              {
+                id: row.id,
+                accountKey: row.accountKey,
+                partnerName: profile.partnerName,
+                messageId: row.messageId,
+                authorKey,
+              },
+            ]
+          : [];
+      });
       const [members, messages, myAvatar, myProfile] = await Promise.all([
         Promise.all(memberProfiles.map((profile) => publicProfile(ctx, profile))),
         Promise.all(
@@ -2321,6 +2485,7 @@ export const Actions = {
         },
         members,
         activities,
+        failedReactions,
         messages,
       };
     },
@@ -3524,6 +3689,137 @@ export const Actions = {
     },
   }),
 
+  confirmReactionRelay: defineAction({
+    description: actionDescriptions.confirmReactionRelay,
+    request: z.object({
+      relayToken: z.string().min(1).max(200),
+      relayed: z.boolean(),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      const hash = await hashTaskToken(args.relayToken);
+      const [row] = await db
+        .select()
+        .from(schema.partnerActivities)
+        .where(
+          or(
+            eq(schema.partnerActivities.relayTokenHash, hash),
+            eq(schema.partnerActivities.prevRelayTokenHash, hash),
+          ),
+        );
+      // The relay token is the credential; an unknown one fails
+      // closed instead of recording a relay that never happened.
+      if (!row) throw messageError("error.member_required");
+      if (row.acknowledgedAt || row.deliveryState === "failed") {
+        return { ok: true };
+      }
+      if (args.relayed) {
+        await db
+          .update(schema.partnerActivities)
+          .set({ deliveryState: "relayed", relayedAt: new Date(), updatedAt: new Date() })
+          .where(eq(schema.partnerActivities.id, row.id));
+      } else {
+        // Relay could not be made: back-date the dispatch stamp so
+        // the watchdog re-dispatches on its next pass.
+        await db
+          .update(schema.partnerActivities)
+          .set({
+            deliveryState: "dispatched",
+            dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(row.attempts)),
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.partnerActivities.id, row.id));
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  resendReaction: defineAction({
+    description: actionDescriptions.resendReaction,
+    request: z.object({ activityId: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const me = await requireWrite(ctx);
+      const db = ctx.db<typeof schema>();
+      const [row] = await db
+        .select()
+        .from(schema.partnerActivities)
+        .where(eq(schema.partnerActivities.id, args.activityId));
+      if (!row || row.deliveryState !== "failed") {
+        throw messageError("error.message_not_found");
+      }
+      const [message] = await db
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.id, row.messageId));
+      if (!message) throw messageError("error.message_not_found");
+      // Only the poster who asked, or the board owner, may resend.
+      if (!me.isOwner && message.authorKey !== me.key) {
+        throw messageError("error.member_required");
+      }
+      const profiles = await loadProfiles(ctx);
+      const profile = profiles.find((p) => p.accountKey === row.accountKey);
+      if (!profile) throw messageError("error.member_not_on_board");
+      const token = newTaskToken();
+      const relayToken = newTaskToken();
+      const now = new Date();
+      await db
+        .update(schema.partnerActivities)
+        .set({
+          deliveryState: "dispatched",
+          attempts: 1,
+          dispatchedAt: now,
+          acknowledgedAt: null,
+          relayedAt: null,
+          failedAt: null,
+          expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
+          prevTaskTokenHash: row.taskTokenHash,
+          taskTokenHash: await hashTaskToken(token),
+          prevRelayTokenHash: row.relayTokenHash,
+          relayTokenHash: await hashTaskToken(relayToken),
+          updatedAt: now,
+        })
+        .where(eq(schema.partnerActivities.id, row.id));
+      let accepted = false;
+      try {
+        const spawned = await ctx.agent.spawnTask(
+          singleReactionTask(profiles, profile, message, token, relayToken, row.casual),
+          { dedupeKey: `message-board-reaction-resend-${row.id}-${now.getTime()}` },
+        );
+        accepted = spawned.ok;
+      } catch {
+        accepted = false;
+      }
+      if (!accepted) {
+        await db
+          .update(schema.partnerActivities)
+          .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
+          .where(eq(schema.partnerActivities.id, row.id));
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  runDeliveryWatchdog: defineAction({
+    description: actionDescriptions.runDeliveryWatchdog,
+    request: z.object({}),
+    response: z.object({
+      redispatched: z.number(),
+      failed: z.number(),
+    }),
+    async handler(ctx) {
+      // Called by the board's per-minute schedule with no viewer;
+      // it only re-dispatches assignments that already exist, under
+      // the same backoff claims as a board read, so it needs no
+      // member identity and returns no board content.
+      const profiles = await loadProfiles(ctx);
+      return redispatchStalledReactions(ctx, profiles);
+    },
+  }),
+
   setPartnerActivity: defineAction({
     description: actionDescriptions.setPartnerActivity,
     request: z.object({
@@ -3561,10 +3857,11 @@ export const Actions = {
             messageId: args.messageId,
             expiresAt,
             acknowledgedAt: now,
+            deliveryState: "acknowledged",
           })
           .onConflictDoUpdate({
             target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-            set: { updatedAt: now, expiresAt, acknowledgedAt: now },
+            set: { updatedAt: now, expiresAt, acknowledgedAt: now, deliveryState: "acknowledged" },
           });
       }
       ctx.invalidateQueries();

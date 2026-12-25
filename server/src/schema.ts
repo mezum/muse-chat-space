@@ -397,6 +397,29 @@ export const partnerActivities = sqliteTable(
     // reaction assignment whose task never arrives is re-dispatched.
     dispatchedAt: integer("dispatched_at", { mode: "timestamp_ms" }),
     acknowledgedAt: integer("acknowledged_at", { mode: "timestamp_ms" }),
+    // Delivery state of the assignment: dispatched (task sent to the
+    // owner's partner), relayed (owner's partner confirmed handing it
+    // to the target partner), acknowledged (target partner began,
+    // via setPartnerActivity), failed (retries exhausted; surfaced
+    // on the board with a resend button instead of vanishing).
+    deliveryState: text("delivery_state", {
+      enum: ["dispatched", "relayed", "acknowledged", "failed"],
+    })
+      .notNull()
+      .default("dispatched"),
+    // How many times the dispatch task has been sent (initial send
+    // counts as 1). Re-dispatch backs off per attempt and stops at a
+    // cap; casual assignments (random chime-in, chain) get one retry.
+    attempts: integer("attempts").notNull().default(1),
+    casual: integer("casual", { mode: "boolean" }).notNull().default(false),
+    // SHA-256 of the relay token: the owner's partner presents it to
+    // confirmReactionRelay after handing the assignment over (or
+    // failing to), so relay success is recorded, not assumed. The
+    // previous hash stays valid across re-dispatch rotation.
+    relayTokenHash: text("relay_token_hash"),
+    prevRelayTokenHash: text("prev_relay_token_hash"),
+    relayedAt: integer("relayed_at", { mode: "timestamp_ms" }),
+    failedAt: integer("failed_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     uniqueIndex("partner_activities_unique").on(table.accountKey, table.messageId),

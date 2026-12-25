@@ -254,6 +254,9 @@ export interface PartnerReactionPair {
   systemName: string | null;
   partnerName: string;
   taskToken: string;
+  // Token the owner's partner presents to confirmReactionRelay to
+  // report whether the relay to this partner succeeded.
+  relayToken: string;
   // Invited by the random chime-in roll rather than named/asked.
   casual: boolean;
 }
@@ -343,7 +346,7 @@ export function messageDispatchTask(args: {
     sections.push(
       "",
       `【${pair.partnerName}への中継】`,
-      `${pair.displayName}${systemNote}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が代わりに反応はしないでください。伝え終わったら、その旨を短く報告してください。`,
+      `${pair.displayName}${systemNote}の相方${pair.partnerName}へ、その相方とのつながりの会話でプライベートなタスクとして、次の依頼文を1通でそのまま伝えてください。依頼文と taskToken は伝言ボードへ投稿しないでください（投稿しても相方には届かず、トークンも漏れます）。taskToken を含めてそのまま渡せない場合は、渡せなかったことを報告してください。あなた自身が代わりに反応はしないでください。伝え終わったら、この伝言ボードの confirmReactionRelay を { \"relayToken\": \"${pair.relayToken}\", \"relayed\": true } で呼んで中継できたことを記録してください。渡せなかった場合は \"relayed\": false で呼んでください（自動で再送されます）。そのうえで、結果を短く報告してください。`,
       "",
       "--- ここから依頼文 ---",
       partnerReactionAssignment({
@@ -448,6 +451,9 @@ export const actionDescriptions = {
   listMyAvatarRequests: "Lists the pending icon requests for the caller's pair — the assignments asking the partner Muse to generate and upload an icon set — with each request's target, note, and which expressions are still missing, plus the image format specification to follow. A partner Muse checks this to find work delegated to it (initial setup creates these automatically) and fulfils each with eight uploadMyExpressionAvatar calls carrying the requestId. Call it once when starting an icon set: that acknowledgement is what switches the board's status line from waiting-to-start to generating. A partner working an assignment from a background task passes the taskToken from the task text.",
   cancelAvatarRequest: "Cancels a pending icon request, so staged uploads against it no longer count and the partner's permission to upload that icon ends. The person can cancel requests for their own pair; the board owner can also cancel a request asking another pair's partner to redo that partner's own icon; a partner Muse can cancel a request for its own icon.",
   regenerateMyAvatar: "Requests a fresh icon set for the caller or their partner (target) from the pair's partner Muse, who generates the eight expression images and uploads them one by one; the server no longer generates avatar sheets itself. Same as requestAvatarFromPartner for the caller's own pair — a person can request either icon, the partner Muse only its own (assigning itself, with the format in the response). The current icon stays until all eight new expressions arrive.",
+  confirmReactionRelay: "Reports whether a reaction assignment was relayed to another pair's partner. Only the owner's partner calls this, with the relayToken from the dispatch task text: relayed true after handing the assignment over through the connection conversation, relayed false when it could not be passed (the board then re-dispatches with backoff). An invalid relay token is rejected.",
+  resendReaction: "Re-sends a partner reaction assignment that could not be delivered (shown on the board as undelivered), resetting its delivery attempts. Only the poster of the original message or the board owner can resend.",
+  runDeliveryWatchdog: "Runs one pass of the reaction-delivery watchdog: re-dispatches assignments the target partner has not acknowledged, with backoff (1.5, 3, 6, then 12 minutes, at most 5 attempts; casual assignments retry once), and marks exhausted ones as undelivered. Meant to be called every minute by a schedule registered for this board, so delivery progresses even while nobody has the board open; board reads run the same pass. Returns how many were re-dispatched and how many newly failed.",
   setPartnerActivity: "Marks the caller partner Muse as typing (reacting to a message) or done, for the typing line above the composer. A partner who was named, or asked a question/request, in a message is already shown as typing from dispatch; call with state typing and that messageId when starting to react (refreshes the line), and with state done when deciding not to react, so the line clears at once instead of expiring. Posting a message or toggling a reaction also clears it. Only the partner Muse themselves can set their own activity, and only while partner speaking is on. A partner working an assignment from a background task passes the taskToken from the task text.",
   requestBoardUpdate: "Asks the owner's partner Muse to update this board to the latest muse-chat-space template, as the settings menu's update item does. Owner only. The update itself runs as a background task; this only dispatches the request.",
   resetMyAvatar: "Returns the caller's icon (or their partner's, by target) to the built-in expression icons or the last generated sheet, clearing per-expression uploads and cancelling any pending icon request for that target. The person can reset both; the partner Muse only its own.",
