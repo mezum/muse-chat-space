@@ -2,10 +2,20 @@
 //
 // To reword the board — or translate it — edit this file only. Dynamic
 // sentences are functions so word order can change with the language.
-// Server-side wording (notifications, icon-request instructions, error
-// messages returned by actions) lives in server/src/actions.ts: the
-// server bundle and tsconfig cannot import from client/src, so those
-// strings cannot be shared from here without restructuring the project.
+//
+// The server never sends display wording: action errors, validation
+// failures, and computed labels arrive as a message code plus
+// parameters (see server/src/message-codes.ts), and `serverMessages`
+// below turns each code into its sentence. Only AI-facing instruction
+// text (icon-request assignments, notification tasks, inference
+// prompts) stays on the server, in actions.ts, because a model reads
+// it rather than the user.
+
+import type {
+  MessageCode,
+  MessageParams,
+  ServerMessage,
+} from "../../server/src/message-codes";
 
 export const dict = {
   common: {
@@ -213,6 +223,7 @@ export const dict = {
   sticker: {
     other: "その他",
     all: "全部",
+    recentTab: (shortName: string) => `${shortName}が最近使用`,
     imageUnreadable: "ステッカー画像を読み取れませんでした。",
     categoryRenamed: (name: string) => `カテゴリ名を「${name}」に変えました。`,
     categoryDeleted: "カテゴリを消しました。付いていたタグだけ外れています。",
@@ -292,4 +303,99 @@ export const dict = {
     backAction: "戻る",
     saveTags: "タグを保存",
   },
+
+  // Sentences for server message codes (see message-codes.ts). The
+  // server sends only the code and its parameters; the wording is
+  // built here. `satisfies` keeps this complete: adding a code on
+  // the server without a sentence here is a type error.
+  serverMessages: {
+    "error.member_required": () => "メンバーとして開くと使えます。",
+    "error.profile_prepare_failed": () => "プロフィールを準備できませんでした。もう一度試してください。",
+    "error.read_only_cannot_post": () => "見るだけの権限では、ボードに書き込めません。",
+    "error.profile_manager_only": () => "自分のプロフィールは、本人か相方だけが変更できます。",
+    "error.avatar_request_create_failed": () => "アイコンの依頼を作れませんでした。もう一度試してください。",
+    "error.sticker_post_failed": () => "ステッカーを貼れませんでした。もう一度試してください。",
+    "error.image_unreadable_other": () => "画像を読み取れませんでした。別の画像で試してください。",
+    "error.sticker_image_invalid": () => "その画像はステッカーにできませんでした。PNG・JPEG・WebP・GIFで試してください。",
+    "error.sticker_save_failed": () => "ステッカーを保存できませんでした。もう一度試してください。",
+    "error.avatar_image_invalid": () => "その画像はアイコンにできませんでした。PNG・JPEG・WebP・GIFで試してください。",
+    "error.profile_not_found": () => "プロフィールが見つかりません。",
+    "error.avatar_request_others_only": () => "ほかの人のアイコンは、その人か相方だけが依頼できます。",
+    "error.member_not_on_board": () => "そのメンバーはまだボードにいません。",
+    "error.message_post_failed": () => "メモを貼れませんでした。もう一度試してください。",
+    "error.message_not_found": () => "そのメモはもうありません。",
+    "error.sticker_not_editable": () => "ステッカーは書き直せません。",
+    "error.own_message_only_edit": () => "自分のメモだけ書き直せます。",
+    "error.own_message_only_delete": () => "自分のメモだけ剥がせます。",
+    "error.sticker_not_in_list": () => "そのステッカーはもう一覧にありません。",
+    "error.category_create_failed": () => "カテゴリを追加できませんでした。もう一度試してください。",
+    "error.category_not_found": () => "そのカテゴリはもうありません。",
+    "error.sticker_not_found": () => "そのステッカーはもうありません。",
+    "error.category_not_found_reopen": () => "そのカテゴリはもうありません。一覧を開き直してください。",
+    "error.image_unreadable_retry": () => "画像を読み取れませんでした。もう一度試してください。",
+    "error.profile_prepare_self_only": () => "自分のプロフィールは、本人か相方だけが準備できます。",
+    "error.profile_no_changes": () => "変更する項目がありません。",
+    "error.profile_person_fields_self_only": () => "本人の名前と、相方が喋っていいかどうかは、本人が設定します。",
+    "error.same_name_not_allowed": () => "本人と相方で同じ名前は使えません。",
+    "error.name_taken": () => "その名前はもう使われています。別の名前にしてください。",
+    "error.profile_save_failed": () => "プロフィールを保存できませんでした。",
+    "error.human_avatar_self_only": () => "本人のアイコンは本人が設定します。",
+    "error.avatar_save_failed": () => "アイコンを保存できませんでした。",
+    "error.other_pair_upload_requires_request": () => "ほかの組のアイコンは、依頼中のrequestId付きでだけ代わりにアップロードできます。",
+    "error.avatar_request_no_longer_valid_hint": () => "その依頼はもう有効ではありません。listMyAvatarRequestsで最新の依頼を確認してください。",
+    "error.other_pair_proxy_upload_forbidden": () => "ほかの組の依頼分を代わりにアップロードできるのは、ボードの所有者か、その依頼をした人だけです。",
+    "error.avatar_change_failed": () => "アイコンを変更できませんでした。",
+    "error.avatar_request_no_longer_valid": () => "その依頼はもう有効ではありません。",
+    "error.human_avatar_request_cancel_self_only": () => "本人のアイコン依頼は本人が取り消します。",
+    "error.other_avatar_request_cancel_forbidden": () => "ほかの人のアイコン依頼は取り消せません。",
+    "error.avatar_request_cancel_failed": () => "依頼を取り消せませんでした。",
+    "error.avatar_reset_failed": () => "アイコンを戻せませんでした。",
+    "validation.category_name_required": () => "カテゴリ名を書いてください。",
+    "validation.message_required": () => "メッセージを書いてください。",
+    "validation.name_required": () => "名前を書いてください。",
+    "validation.partner_name_required": () => "相方の名前を書いてください。",
+    "error.partner_speech_off": (params) => `相方の発言はオフになっています。${params.name}が設定でオンにすると喋れます。`,
+    "error.human_avatar_request_by_person": (params) => `本人のアイコン作成は、${params.name}が依頼すると相方が担当できます。`,
+    "error.partner_speech_off_cannot_request": (params) => `相方の発言がオフになっているため、${params.partnerName}へ依頼できません。${params.displayName}が設定でオンにすると依頼できます。`,
+    "error.category_reserved_name": (params) => `「${params.name}」は自動のタブなので、カテゴリには使えません。`,
+    "error.category_already_exists": (params) => `「${params.name}」はもうあります。`,
+    "error.human_avatar_self_only_with_request": (params) => `本人のアイコンは本人が設定します。${params.name}から依頼（requestId付き）があるときだけ、相方がアップロードできます。`,
+    "validation.category_name_too_long": (params) => `カテゴリ名は${params.limit}文字までです。`,
+    "validation.name_too_long": (params) => `名前は${params.limit}文字までです。`,
+    "validation.note_too_long": (params) => `一言は${params.limit}文字までです。`,
+    "label.via_partner": (params) => `${params.name}経由`,
+    "label.raw": (params) => `${params.text}`,
+  } satisfies Record<MessageCode, (params: MessageParams) => string>,
 } as const;
+
+// Render a coded server message from a response payload. An unknown
+// code (a newer server than this client) falls back to the generic
+// error sentence instead of showing the raw code.
+export function formatServerMessage(message: ServerMessage): string {
+  const template = dict.serverMessages[message.code] as
+    | ((params: MessageParams) => string)
+    | undefined;
+  return template ? template(message.params) : dict.common.genericError;
+}
+
+// Render a coded server message embedded in an error string (action
+// errors only carry a message string, so the server encodes the code
+// and parameters into it — see encodeMessage in message-codes.ts).
+// Returns null when the string carries no code, so callers can fall
+// back to their own handling; a code this client does not know yet
+// renders as the generic error sentence.
+export function serverMessageText(errorText: string): string | null {
+  const match = /message-board-message:([a-z0-9_.]+)(?:\?params=([A-Za-z0-9\-._~%]+))?/.exec(
+    errorText,
+  );
+  if (!match) return null;
+  let params: MessageParams = {};
+  if (match[2]) {
+    try {
+      params = JSON.parse(decodeURIComponent(match[2])) as MessageParams;
+    } catch {
+      params = {};
+    }
+  }
+  return formatServerMessage({ code: match[1] as MessageCode, params });
+}

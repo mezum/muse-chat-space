@@ -45,14 +45,19 @@ import {
   type PreparedSticker,
 } from "./StickerPicker";
 import { ProfileSettings } from "./ProfileSettings";
-import { dict } from "./dict";
+import { dict, formatServerMessage, serverMessageText } from "./dict";
 
 const FIELDS = actionFields<typeof Actions>();
 
 const HIDE_SEEN_STORAGE_KEY = "message-board:hide-seen";
 
-setFailureNoticeText((_error, message) =>
-  /[぀-ヿ一-鿿]/.test(message) ? message : dict.common.genericError,
+// Server errors arrive as a message code + parameters; render the
+// sentence from the dictionary. Plain Japanese text (client-side
+// errors, older servers) still shows as-is.
+setFailureNoticeText(
+  (_error, message) =>
+    serverMessageText(message) ??
+    (/[぀-ヿ一-鿿]/.test(message) ? message : dict.common.genericError),
 );
 
 type Board = ApiResponse<typeof api, "listBoard">;
@@ -112,7 +117,10 @@ export function App() {
   // Stable identity so memoized message bubbles are not invalidated by it.
   const onError = useCallback((error: unknown) => {
     const message = error instanceof Error ? error.message : "";
-    setNotice(/[぀-ヿ一-鿿]/.test(message) ? message : dict.common.genericError);
+    setNotice(
+      serverMessageText(message) ??
+        (/[぀-ヿ一-鿿]/.test(message) ? message : dict.common.genericError),
+    );
   }, []);
 
   // Composer state
@@ -656,10 +664,12 @@ export function App() {
           {board.error && (
             <div className="rounded-[var(--radius)] bg-[var(--surface)] p-5 text-center shadow">
               <p className="text-sm font-bold text-[var(--text)]">
-                {board.error instanceof Error &&
-                /[぀-ヿ一-鿿]/.test(board.error.message)
-                  ? board.error.message
-                  : dict.board.openFailed}
+                {(board.error instanceof Error &&
+                  (serverMessageText(board.error.message) ??
+                    (/[぀-ヿ一-鿿]/.test(board.error.message)
+                      ? board.error.message
+                      : null))) ||
+                  dict.board.openFailed}
               </p>
               <button
                 type="button"
@@ -922,7 +932,7 @@ function messageBubblePropsEqual(prev: MessageBubbleProps, next: MessageBubblePr
     a.authorAvatar.kind === b.authorAvatar.kind &&
     a.authorAvatar.url === b.authorAvatar.url &&
     a.authorAvatar.builtinLabel === b.authorAvatar.builtinLabel &&
-    a.actorLabel === b.actorLabel &&
+    JSON.stringify(a.actor) === JSON.stringify(b.actor) &&
     a.createdAt === b.createdAt &&
     samePeople(a.seenBy, b.seenBy) &&
     samePeople(a.hearts, b.hearts)
@@ -1056,8 +1066,10 @@ const MessageBubble = memo(function MessageBubble({
         {!grouped && (
           <p className="mb-0.5 px-1 text-xs font-black text-[var(--wall-text)]">
             {note.authorLabel}
-            {note.actorLabel && (
-              <span className="ml-1 font-normal text-[var(--wall-dim)]">{dict.board.actorLabel(note.actorLabel)}</span>
+            {note.actor && (
+              <span className="ml-1 font-normal text-[var(--wall-dim)]">
+                {dict.board.actorLabel(formatServerMessage(note.actor))}
+              </span>
             )}
           </p>
         )}

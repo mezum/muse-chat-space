@@ -46,7 +46,7 @@ import {
   type Expression,
   type MemberProfile,
 } from "./Avatar";
-import { dict } from "./dict";
+import { dict, serverMessageText } from "./dict";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -640,9 +640,8 @@ export function ProfileSettings({
   const showError = (error: unknown) => {
     const message = error instanceof Error ? error.message : "";
     setLocalMessage(
-      /[぀-ヿ一-鿿]/.test(message)
-        ? message
-        : dict.common.genericError,
+      serverMessageText(message) ??
+        (/[぀-ヿ一-鿿]/.test(message) ? message : dict.common.genericError),
     );
     onError(error);
   };

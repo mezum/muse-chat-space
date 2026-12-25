@@ -338,7 +338,7 @@ export function StickerPicker({
     return [
       ...recentTabs.map((tab) => ({
         key: `recent:${tab.accountKey}`,
-        label: tab.label,
+        label: dict.sticker.recentTab(tab.shortName),
         count: count(`recent:${tab.accountKey}`),
       })),
       ...categories.map((c) => ({
