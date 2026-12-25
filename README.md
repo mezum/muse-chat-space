@@ -150,6 +150,26 @@ https://github.com/mezum/muse-chat-space の最新版を元に、
 
 このリポジトリは単体では動きません。認証、DB、画像保存、モデル呼び出し、通知は Muse のスペース基盤が提供し、`@hatch/space-sdk` は npm 未配布のため、clone してビルドする使い方は想定していません。各自の Muse に再生成させるためのソースです。
 
+### リリース前の型チェック（必須）
+
+バージョンを上げて push する前に、必ず厳密型チェックを通してください。
+
+```sh
+bun run check
+```
+
+`tsconfig.check.json` で `server/src` と `client/src` 全体を strict
+（`noImplicitAny`・`strictNullChecks`・`noUnusedLocals`・
+`noUnusedParameters`・`noUncheckedIndexedAccess`）で検査します。
+`@hatch/space-sdk` は npm 未配布のため、このチェックでは
+`types/space-sdk/` の開発専用型スタブへ paths で差し替えます
+（実行時には使われません。スペース基盤側のビルドは従来どおり
+実 SDK を使います）。暗黙の `any[]`、未使用変数、null 安全性の
+ような後追い修正をリリース後に繰り返さないためのゲートなので、
+`bun run check` が通らない版は push しないでください。実行には
+公開依存（react、drizzle-orm、zod など）がインストール済みの
+環境が必要です（スペースのビルド環境には揃っています）。
+
 ## ファイル構成
 
 - `README.md`: このファイル

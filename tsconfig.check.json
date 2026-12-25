@@ -1,0 +1,26 @@
+{
+  // Pre-release strict typecheck gate (`bun run check`). Maps
+  // @hatch/space-sdk to the dev-only stubs in types/space-sdk so
+  // the template typechecks standalone; the builder environment
+  // still uses client/server tsconfig with the real SDK.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "jsx": "react-jsx",
+    "types": ["bun-types", "react", "react-dom"],
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noUncheckedIndexedAccess": true,
+    "incremental": false,
+    "paths": {
+      "@hatch/space-sdk": ["./types/space-sdk/index.d.ts"],
+      "@hatch/space-sdk/client": ["./types/space-sdk/client.d.ts"],
+      "@hatch/space-sdk/fields": ["./types/space-sdk/fields.d.ts"],
+      "@space/server/*": ["./server/src/*"]
+    }
+  },
+  "include": ["client/src/**/*", "server/src/**/*", "types/**/*"]
+}

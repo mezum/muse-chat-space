@@ -5,6 +5,18 @@
 破壊的変更と既存データへの影響を把握してから修正に入ってください。
 破壊的変更がある場合は、その版の項目に明記します。
 
+## 0.14.2 - 2026-12-25
+
+### 追加
+
+- リリース前の厳密型チェックのゲート `bun run check` を追加。
+  `tsconfig.check.json` で server/src と client/src 全体を strict
+  （noImplicitAny・strictNullChecks・noUnusedLocals など）で検査し、
+  npm 未配布の `@hatch/space-sdk` は `types/space-sdk/` の開発専用
+  型スタブへ paths で差し替えて単体でも通るようにした。バージョンを
+  上げて push する前に必ず通すこと（README の開発者向け情報に明記）。
+  挙動は不変
+
 ## 0.14.1 - 2026-12-25
 
 ### 修正
