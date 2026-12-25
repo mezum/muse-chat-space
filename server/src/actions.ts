@@ -200,12 +200,6 @@ interface Identity extends Caller {
 
 const GENERIC_KEYS = new Set(["guest", "local-other", "share-guest"]);
 
-function hashCode(text: string): number {
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
-  return hash;
-}
-
 function cleanName(name: string | null | undefined): string | null {
   const cleaned = (name ?? "").replace(/\s+/g, " ").trim().slice(0, 20);
   return cleaned.length > 0 ? cleaned : null;
@@ -1297,8 +1291,10 @@ async function triageAndDispatch(
     const pool = candidates.filter((p) => !reactingByKey.has(p.accountKey));
     if (pool.length > 0) {
       const picked = pool[Math.floor(Math.random() * pool.length)];
-      reactingByKey.set(picked.accountKey, picked);
-      casualAccountKey = picked.accountKey;
+      if (picked) {
+        reactingByKey.set(picked.accountKey, picked);
+        casualAccountKey = picked.accountKey;
+      }
     }
   }
   const reacting = [...reactingByKey.values()];
@@ -1593,6 +1589,7 @@ async function afterPartnerPost(
     );
     if (pool.length === 0) return [];
     const picked = pool[Math.floor(Math.random() * pool.length)];
+    if (!picked) return [];
     const ownerProfile = profiles.find((profile) => profile.accountKey === "owner");
     const token = newTaskToken();
     const taskTokenHash = await hashTaskToken(token);
@@ -3465,7 +3462,7 @@ export const Actions = {
       currentVersion: z.string().trim().min(1).max(20).optional(),
     }),
     response: okResponse,
-    async handler(ctx, args) {
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const me = await requireWrite(ctx);
       if (!me.isOwner) throw messageError("error.update_owner_only");
       const ownerProfile = await loadProfile(ctx, "owner");
@@ -3495,7 +3492,7 @@ export const Actions = {
       taskToken: taskTokenSchema,
     }),
     response: okResponse,
-    async handler(ctx, args) {
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const me = await requireWrite(ctx, args.taskToken, ["reaction"]);
       if (!me.isAgent || !me.accountKey) {
         throw messageError("error.partner_activity_self_only");
