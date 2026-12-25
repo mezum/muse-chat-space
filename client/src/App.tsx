@@ -236,15 +236,9 @@ export function App() {
       setPickerOpen(false);
       setStickerOpen(false);
       setBodyError("");
-      setNotice(
-        result.reacting.length > 0
-          ? dict.board.reactionRequested(
-              result.reacting.join(dict.common.listSeparator),
-            )
-          : result.notified
-            ? dict.board.importantNotified
-            : "",
-      );
+      // No "asked X to react" notice: the typing line above the
+      // composer already shows who is reacting.
+      setNotice(result.notified ? dict.board.importantNotified : "");
       nearBottomRef.current = true;
     },
     onError,
