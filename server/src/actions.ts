@@ -1259,25 +1259,165 @@ async function triageAndDispatch(
   const candidates = profiles.filter(
     (p) => p.partnerCanSpeak && !p.partnerNameProvisional,
   );
-  const reactingByKey = new Map<string, ProfileData>();
-  for (const profile of candidates) {
-    if (profile.partnerName.length >= 2 && message.body.includes(profile.partnerName)) {
-      reactingByKey.set(profile.accountKey, profile);
+  const exactNamed = candidates.filter(
+    (profile) =>
+      profile.partnerName.length >= 2 && message.body.includes(profile.partnerName),
+  );
+
+  const db = ctx.db<typeof schema>();
+
+  // Insert typing rows and spawn one dispatch task for a batch of
+  // reaction assignments (plus optionally the important notice).
+  // Rows first, so the wait is visible while the task starts or is
+  // relayed. A task that is not accepted leaves its rows back-dated
+  // so the delivery watchdog re-sends instead of the assignment
+  // vanishing silently.
+  const dispatchBatch = async (
+    batch: { profile: ProfileData; casual: boolean }[],
+    notice: {
+      recipientNames: string[];
+      pairs: {
+        isOwner: boolean;
+        displayName: string;
+        systemName: string | null;
+        partnerName: string;
+        toPerson: boolean;
+        toPartner: boolean;
+      }[];
+    } | null,
+    dedupeSuffix: string,
+  ): Promise<boolean> => {
+    const reactions = [];
+    if (batch.length > 0) {
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
+      for (const { profile, casual } of batch) {
+        const token = newTaskToken();
+        const relayToken = newTaskToken();
+        await db
+          .insert(schema.partnerActivities)
+          .values({
+            accountKey: profile.accountKey,
+            messageId: message.id,
+            expiresAt,
+            taskTokenHash: await hashTaskToken(token),
+            originMessageId: message.id,
+            chainDepth: 0,
+            dispatchedAt: now,
+            deliveryState: "dispatched",
+            attempts: 1,
+            casual,
+            relayTokenHash: await hashTaskToken(relayToken),
+          })
+          .onConflictDoUpdate({
+            target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
+            set: {
+              updatedAt: now,
+              expiresAt,
+              taskTokenHash: await hashTaskToken(token),
+              originMessageId: message.id,
+              chainDepth: 0,
+              dispatchedAt: now,
+              acknowledgedAt: null,
+              deliveryState: "dispatched",
+              attempts: 1,
+              casual,
+              relayTokenHash: await hashTaskToken(relayToken),
+              prevRelayTokenHash: null,
+              relayedAt: null,
+              failedAt: null,
+            },
+          });
+        reactions.push({
+          isOwner: profile.accountKey === "owner",
+          displayName: profile.displayName,
+          systemName: profile.systemName,
+          partnerName: profile.partnerName,
+          taskToken: token,
+          relayToken,
+          casual,
+        });
+      }
+      ctx.invalidateQueries();
+    }
+    const task = messageDispatchTask({
+      ownerName,
+      ownerPartnerName,
+      authorLabel: message.authorLabel,
+      body: message.body,
+      messageId: message.id,
+      reactions,
+      notice,
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const result = await ctx.agent.spawnTask(task, {
+          dedupeKey: `message-board-message-dispatch-${message.id}-${dedupeSuffix}`,
+        });
+        if (result.ok) return true;
+      } catch {
+        // Unknown whether accepted; keep claims/rows so nobody is
+        // woken twice for the same message.
+        return true;
+      }
+    }
+    if (batch.length > 0) {
+      for (const { profile } of batch) {
+        await db
+          .update(schema.partnerActivities)
+          .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, profile.accountKey),
+              eq(schema.partnerActivities.messageId, message.id),
+            ),
+          );
+      }
+      ctx.invalidateQueries();
+    }
+    return false;
+  };
+
+  // Exact-name mentions dispatch immediately, without waiting for
+  // inference triage: a named partner should start reacting in
+  // seconds, not after a model round-trip. Triage then runs and may
+  // add question/request partners or the important notice in a
+  // second batch.
+  const reactingNames: string[] = [];
+  if (exactNamed.length > 0) {
+    const claimed = await db
+      .update(schema.messages)
+      .set({ reactionDispatchedAt: new Date() })
+      .where(
+        and(
+          eq(schema.messages.id, message.id),
+          isNull(schema.messages.reactionDispatchedAt),
+        ),
+      )
+      .returning();
+    if (claimed.length > 0) {
+      await dispatchBatch(
+        exactNamed.map((profile) => ({ profile, casual: false })),
+        null,
+        "named",
+      );
+      reactingNames.push(...exactNamed.map((profile) => profile.partnerName));
     }
   }
 
   let important = false;
   let triageOk = false;
+  const triageNamed = new Map<string, ProfileData>();
   try {
     const verdict = await ctx.inference.complete(
       messageTriagePrompt({
         authorLabel: message.authorLabel,
         authorPartnerName: authorProfile?.partnerName ?? null,
         body: message.body,
-        candidates: candidates.map((p) => ({
-          partnerName: p.partnerName,
-          personName: p.displayName,
-          isAuthorPartner: p.accountKey === message.authorKey,
+        candidates: candidates.map((profile) => ({
+          partnerName: profile.partnerName,
+          personName: profile.displayName,
+          isAuthorPartner: profile.accountKey === message.authorKey,
         })),
       }),
       {
@@ -1292,104 +1432,58 @@ async function triageAndDispatch(
     important = verdict.important;
     triageOk = true;
     for (const name of verdict.reactPartnerNames) {
-      const profile = candidates.find((p) => p.partnerName === name);
-      if (profile) reactingByKey.set(profile.accountKey, profile);
-    }
-  } catch {
-    // Triage unavailable: named partners still react; no notice is sent
-    // on a guess.
-  }
-  // Random chime-in: with the probability above, invite one partner
-  // who was not already woken for this message, chosen uniformly.
-  // The assignment says it is optional and never mentions the roll.
-  let casualAccountKey: string | null = null;
-  if (triageOk && Math.random() < PARTNER_RANDOM_REACTION_PROBABILITY) {
-    const pool = candidates.filter((p) => !reactingByKey.has(p.accountKey));
-    if (pool.length > 0) {
-      const picked = pool[Math.floor(Math.random() * pool.length)];
-      if (picked) {
-        reactingByKey.set(picked.accountKey, picked);
-        casualAccountKey = picked.accountKey;
+      const profile = candidates.find((candidate) => candidate.partnerName === name);
+      if (profile && !exactNamed.some((named) => named.accountKey === profile.accountKey)) {
+        triageNamed.set(profile.accountKey, profile);
       }
     }
+  } catch {
+    // Triage unavailable: named partners already dispatched above;
+    // no notice is sent on a guess.
   }
-  const reacting = [...reactingByKey.values()];
-  const notify = important && recipientNames.length > 0;
-  if (!notify && reacting.length === 0) return none;
-
-  const db = ctx.db<typeof schema>();
-  // Claim the one dispatch before sending, so retries or a second
-  // caller can never wake or notify twice for the same message.
-  const claimed = await db
-    .update(schema.messages)
-    .set({
-      ...(notify ? { notifiedAt: new Date() } : {}),
-      ...(reacting.length > 0 ? { reactionDispatchedAt: new Date() } : {}),
-    })
-    .where(
-      and(
-        eq(schema.messages.id, message.id),
-        isNull(schema.messages.reactionDispatchedAt),
-        isNull(schema.messages.notifiedAt),
-      ),
-    )
-    .returning();
-  if (claimed.length === 0) return none;
-
-  // Typing rows first, so the wait is visible even while the task is
-  // still starting or being relayed.
-  const reactionTokens = new Map<string, string>();
-  const relayTokens = new Map<string, string>();
-  if (reacting.length > 0) {
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
-    for (const profile of reacting) {
-      const token = newTaskToken();
-      reactionTokens.set(profile.accountKey, token);
-      const relayToken = newTaskToken();
-      relayTokens.set(profile.accountKey, relayToken);
-      const taskTokenHash = await hashTaskToken(token);
-      const relayTokenHash = await hashTaskToken(relayToken);
-      const casual = profile.accountKey === casualAccountKey;
-      await db
-        .insert(schema.partnerActivities)
-        .values({
-          accountKey: profile.accountKey,
-          messageId: message.id,
-          expiresAt,
-          taskTokenHash,
-          originMessageId: message.id,
-          chainDepth: 0,
-          dispatchedAt: now,
-          deliveryState: "dispatched",
-          attempts: 1,
-          casual,
-          relayTokenHash,
-        })
-        .onConflictDoUpdate({
-          target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-          set: { updatedAt: now, expiresAt, taskTokenHash, originMessageId: message.id, chainDepth: 0, dispatchedAt: now, acknowledgedAt: null, deliveryState: "dispatched", attempts: 1, casual, relayTokenHash, prevRelayTokenHash: null, relayedAt: null, failedAt: null },
-        });
+  const batch: { profile: ProfileData; casual: boolean }[] = [
+    ...triageNamed.values(),
+  ].map((profile) => ({ profile, casual: false }));
+  // Random chime-in: invite one partner not already woken.
+  if (triageOk && Math.random() < PARTNER_RANDOM_REACTION_PROBABILITY) {
+    const woken = new Set([
+      ...exactNamed.map((profile) => profile.accountKey),
+      ...triageNamed.keys(),
+    ]);
+    const pool = candidates.filter((profile) => !woken.has(profile.accountKey));
+    if (pool.length > 0) {
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      if (picked) batch.push({ profile: picked, casual: true });
     }
-    ctx.invalidateQueries();
   }
-
-  const task = messageDispatchTask({
-    ownerName,
-    ownerPartnerName,
-    authorLabel: message.authorLabel,
-    body: message.body,
-    messageId: message.id,
-    reactions: reacting.map((profile) => ({
-      isOwner: profile.accountKey === "owner",
-      displayName: profile.displayName,
-      systemName: profile.systemName,
-      partnerName: profile.partnerName,
-      taskToken: reactionTokens.get(profile.accountKey) ?? "",
-      relayToken: relayTokens.get(profile.accountKey) ?? "",
-      casual: profile.accountKey === casualAccountKey,
-    })),
-    notice: notify
+  let notify = important && recipientNames.length > 0;
+  if (notify) {
+    const claimed = await db
+      .update(schema.messages)
+      .set({ notifiedAt: new Date() })
+      .where(
+        and(eq(schema.messages.id, message.id), isNull(schema.messages.notifiedAt)),
+      )
+      .returning();
+    if (claimed.length === 0) notify = false;
+  }
+  if (batch.length > 0 && exactNamed.length === 0) {
+    await db
+      .update(schema.messages)
+      .set({ reactionDispatchedAt: new Date() })
+      .where(
+        and(
+          eq(schema.messages.id, message.id),
+          isNull(schema.messages.reactionDispatchedAt),
+        ),
+      );
+  }
+  if (!notify && batch.length === 0) {
+    return { notified: false, reacting: reactingNames };
+  }
+  const accepted = await dispatchBatch(
+    batch,
+    notify
       ? {
           recipientNames,
           pairs: pairs.map((pair) => ({
@@ -1402,53 +1496,58 @@ async function triageAndDispatch(
           })),
         }
       : null,
-  });
-
-  const dispatched = {
-    notified: notify,
-    reacting: reacting.map((p) => p.partnerName),
-  };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const result = await ctx.agent.spawnTask(task, {
-        dedupeKey: `message-board-message-dispatch-${message.id}`,
-      });
-      if (result.ok) return dispatched;
-      // Explicitly not accepted: one retry is safe. If that also fails,
-      // release the claims and typing rows so the record stays honest
-      // (nothing was sent, nobody is typing).
-    } catch {
-      // Unknown whether the task was accepted; keep the claims so the
-      // household is never woken or notified twice for the same message.
-      return dispatched;
-    }
-  }
-  // The dispatch task was not accepted. Keep the typing rows and
-  // back-date their dispatch stamp so the stall watchdog re-sends
-  // them on the next board read instead of the assignment vanishing
-  // silently. Only a notice-only dispatch releases its claim.
-  if (reacting.length > 0) {
+    "triage",
+  );
+  if (!accepted && batch.length === 0 && notify) {
+    // Notice-only dispatch was not accepted; release its claim.
     await db
-      .update(schema.partnerActivities)
-      .set({ dispatchedAt: new Date(Date.now() - reactionRetryDelayMs(1)) })
-      .where(eq(schema.partnerActivities.messageId, message.id));
-    ctx.invalidateQueries();
-    return dispatched;
+      .update(schema.messages)
+      .set({ notifiedAt: null })
+      .where(eq(schema.messages.id, message.id));
+    return { notified: false, reacting: reactingNames };
   }
-  await db
-    .update(schema.messages)
-    .set({ notifiedAt: null, reactionDispatchedAt: null })
-    .where(eq(schema.messages.id, message.id));
-  return none;
+  reactingNames.push(...batch.map(({ profile }) => profile.partnerName));
+  return { notified: notify, reacting: reactingNames };
 }
 
-// Clear a partner's typing rows: they posted, reacted, or declined, so
-// the line above the composer should go away at once.
-async function clearPartnerActivities(ctx: Ctx, accountKey: string): Promise<void> {
+// Clear the typing row for the one assignment a partner just
+// answered (posted, reacted, or declined), so that line above the
+// composer goes away at once. Scoped to a single assignment:
+// answering one must not clear the partner's other unanswered
+// assignments, whose typing rows and delivery tracking continue.
+// Without a message id, only the most recent assignment is cleared.
+async function clearPartnerActivities(
+  ctx: Ctx,
+  accountKey: string,
+  messageId?: number,
+): Promise<void> {
   const db = ctx.db<typeof schema>();
-  await db
-    .delete(schema.partnerActivities)
-    .where(eq(schema.partnerActivities.accountKey, accountKey));
+  if (messageId !== undefined) {
+    await db
+      .delete(schema.partnerActivities)
+      .where(
+        and(
+          eq(schema.partnerActivities.accountKey, accountKey),
+          eq(schema.partnerActivities.messageId, messageId),
+        ),
+      );
+    return;
+  }
+  const [latest] = await db
+    .select({ id: schema.partnerActivities.id })
+    .from(schema.partnerActivities)
+    .where(
+      and(
+        eq(schema.partnerActivities.accountKey, accountKey),
+        ne(schema.partnerActivities.deliveryState, "failed"),
+      ),
+    )
+    .orderBy(desc(schema.partnerActivities.id));
+  if (latest) {
+    await db
+      .delete(schema.partnerActivities)
+      .where(eq(schema.partnerActivities.id, latest.id));
+  }
 }
 
 
@@ -1464,12 +1563,13 @@ async function clearPartnerActivities(ctx: Ctx, accountKey: string): Promise<voi
 // quietly. An exhausted named/question/request assignment is marked
 // failed and surfaced on the board with a resend button instead of
 // vanishing. Board reads run a pass while polling, and a per-minute
-// schedule (runDeliveryWatchdog) runs the same pass so delivery
+// schedule (runDeliveryWatchdog, every 30 seconds) runs the same pass so delivery
 // progresses even while nobody has the board open.
 const REACTION_RETRY_DELAYS_MS = [45_000, 90_000, 180_000, 360_000, 720_000];
 const REACTION_MAX_ATTEMPTS = 6;
 const REACTION_CASUAL_MAX_ATTEMPTS = 3;
 const REACTION_FAILED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+const REACTION_RELAYED_GRACE_MS = 3 * 60 * 1000;
 
 function reactionRetryDelayMs(attempts: number): number {
   const index = Math.min(Math.max(attempts - 1, 0), REACTION_RETRY_DELAYS_MS.length - 1);
@@ -1542,6 +1642,17 @@ async function redispatchStalledReactions(
       const delay = reactionRetryDelayMs(row.attempts);
       const lastDispatch = (row.dispatchedAt ?? row.createdAt).getTime();
       if (now - lastDispatch < delay) continue;
+      // Relayed-acknowledgement grace: once the relay is confirmed,
+      // the target partner still needs time to start and
+      // acknowledge. Do not re-dispatch eagerly inside the grace
+      // window, or a healthy delivery gets duplicated.
+      if (
+        row.deliveryState === "relayed" &&
+        row.relayedAt &&
+        now - row.relayedAt.getTime() < REACTION_RELAYED_GRACE_MS
+      ) {
+        continue;
+      }
       if (row.attempts >= reactionMaxAttempts(row.casual)) {
         if (row.casual) {
           // Optional chime-in: end quietly, no undelivered notice.
@@ -1679,7 +1790,7 @@ async function afterPartnerPost(
       };
     }
   }
-  await clearPartnerActivities(ctx, me.accountKey);
+  await clearPartnerActivities(ctx, me.accountKey, activity?.messageId);
   const originId = activity ? (activity.originMessageId ?? activity.messageId) : posted.id;
   const depth = activity?.chainDepth ?? 0;
   if (activity) try {
@@ -2645,9 +2756,14 @@ export const Actions = {
         reactorKey: me.key,
         reactorLabel: me.label,
       });
-      // A partner reacting is the reaction itself: clear their typing line.
+      // A partner reacting is the reaction itself: clear the typing
+      // line for that assignment only.
       if (me.isAgent && me.accountKey) {
-        await clearPartnerActivities(ctx, me.accountKey);
+        await clearPartnerActivities(
+          ctx,
+          me.accountKey,
+          me.reactionActivity?.messageId ?? args.id,
+        );
       }
       ctx.invalidateQueries();
       return { active: true };
@@ -2696,7 +2812,15 @@ export const Actions = {
         );
       }
       if (fresh.length > 0 && me.isAgent && me.accountKey) {
-        await clearPartnerActivities(ctx, me.accountKey);
+        const db2 = ctx.db<typeof schema>();
+        await db2
+          .delete(schema.partnerActivities)
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, me.accountKey),
+              lte(schema.partnerActivities.messageId, args.id),
+            ),
+          );
       }
       ctx.invalidateQueries();
       return { marked: fresh.length };
@@ -3834,7 +3958,7 @@ export const Actions = {
       failed: z.number(),
     }),
     async handler(ctx) {
-      // Called by the board's per-minute schedule with no viewer;
+      // Called by the board's 30-second schedule with no viewer;
       // it only re-dispatches assignments that already exist, under
       // the same backoff claims as a board read, so it needs no
       // member identity and returns no board content.
