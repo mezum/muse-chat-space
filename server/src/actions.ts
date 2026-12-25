@@ -1412,16 +1412,22 @@ async function triageAndDispatch(
       return dispatched;
     }
   }
+  // The dispatch task was not accepted. Keep the typing rows and
+  // back-date their dispatch stamp so the stall watchdog re-sends
+  // them on the next board read instead of the assignment vanishing
+  // silently. Only a notice-only dispatch releases its claim.
+  if (reacting.length > 0) {
+    await db
+      .update(schema.partnerActivities)
+      .set({ dispatchedAt: new Date(Date.now() - REACTION_UNACKED_STALL_MS) })
+      .where(eq(schema.partnerActivities.messageId, message.id));
+    ctx.invalidateQueries();
+    return dispatched;
+  }
   await db
     .update(schema.messages)
     .set({ notifiedAt: null, reactionDispatchedAt: null })
     .where(eq(schema.messages.id, message.id));
-  if (reacting.length > 0) {
-    await db
-      .delete(schema.partnerActivities)
-      .where(eq(schema.partnerActivities.messageId, message.id));
-    ctx.invalidateQueries();
-  }
   return none;
 }
 
