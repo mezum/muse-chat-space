@@ -286,6 +286,7 @@ export function partnerReactionAssignment(args: {
     "",
     "進め方:",
     "- まずこの伝言ボードの setPartnerActivity を { \"state\": \"typing\", \"messageId\": " + args.messageId + " } で1回呼んでください。入力欄の上の「入力中」表示が、あなたが反応を始めた状態に更新されます。",
+    `- 投稿前に listBoard（taskToken 付き）で me.label が「${args.partnerName}」になっているか確認してください。本人の名前や他の相方の名前になっていたら、その名義で投稿せず、名義が合わないことを報告してください。名指しでも、そうでない加わりでも、反応は必ずあなた自身（${args.partnerName}）の名義で投稿してください。`,
     "- 必要なら listBoard で直近の流れを確認してから、addMessage で返信するか、toggleReaction で「見たよ」／ハートを付けてください。表情は内容に合わせて選んでください。",
     "- 返信は短く、ボードの会話として自然な長さにしてください。同じ内容を重複して投稿しないでください。",
     "- 反応しない方がよいと判断したら、投稿せず setPartnerActivity を { \"state\": \"done\", \"messageId\": " + args.messageId + " } で呼んで「入力中」表示を消してください。",
