@@ -633,6 +633,66 @@ async function requireProfileManager(
   return me;
 }
 
+// Relayed assignments carry no token: the target partner acts under
+// their own verified identity (peer delegate "agent", or the owner's
+// partner acting directly), and the server matches them to their
+// pending assignment by accountKey. With a messageId, that exact
+// assignment (completed included, for duplicate-task idempotency);
+// without one, their most recently acknowledged uncompleted
+// assignment — the typing-first flow the relay text instructs.
+// Token-based identity (owner partner dispatch task) is untouched,
+// and a human, an on-behalf-of caller, or a schedule never matches.
+async function attachVerifiedAssignment(
+  ctx: Ctx,
+  me: Identity,
+  messageId?: number,
+): Promise<Identity> {
+  if (
+    me.reactionActivity ||
+    me.taskScope ||
+    !me.isAgent ||
+    !me.direct ||
+    me.onBehalfOf ||
+    !me.accountKey
+  ) {
+    return me;
+  }
+  const db = ctx.db<typeof schema>();
+  const [row] =
+    messageId !== undefined
+      ? await db
+          .select()
+          .from(schema.partnerActivities)
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, me.accountKey),
+              eq(schema.partnerActivities.messageId, messageId),
+            ),
+          )
+      : await db
+          .select()
+          .from(schema.partnerActivities)
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, me.accountKey),
+              eq(schema.partnerActivities.deliveryState, "acknowledged"),
+              isNull(schema.partnerActivities.completedAt),
+            ),
+          )
+          .orderBy(desc(schema.partnerActivities.id));
+  if (!row) return me;
+  return {
+    ...me,
+    reactionActivity: {
+      messageId: row.messageId,
+      originMessageId: row.originMessageId,
+      chainDepth: row.chainDepth,
+      completedMessageId: row.completedMessageId,
+      completed: row.completedAt !== null,
+    },
+  };
+}
+
 // A coded server message (code + parameters); the client renders the
 // wording from its dictionary. See message-codes.ts.
 const serverMessageSchema = z.object({
@@ -1344,29 +1404,32 @@ async function triageAndDispatch(
         // Join the pending batch instead of spawning a second
         // in-flight task for the same partner.
         const inFlight = await inFlightDispatch(ctx, profile.accountKey, message.id);
-        const token = newTaskToken();
-        const relayToken = newTaskToken();
+        // Only the owner's partner (viewer-less dispatch task) gets
+        // a token. Relayed partners act under their own verified
+        // identity; no secret is issued for them at all.
+        const token = profile.accountKey === "owner" ? newTaskToken() : null;
+        const taskTokenHash = token ? await hashTaskToken(token) : null;
         await db
           .insert(schema.partnerActivities)
           .values({
             accountKey: profile.accountKey,
             messageId: message.id,
             expiresAt,
-            taskTokenHash: await hashTaskToken(token),
+            taskTokenHash,
             originMessageId: message.id,
             chainDepth: 0,
             dispatchedAt: inFlight?.dispatchedAt ?? now,
             deliveryState: "dispatched",
             attempts: inFlight?.attempts ?? 1,
             casual,
-            relayTokenHash: await hashTaskToken(relayToken),
+            relayTokenHash: null,
           })
           .onConflictDoUpdate({
             target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
             set: {
               updatedAt: now,
               expiresAt,
-              taskTokenHash: await hashTaskToken(token),
+              taskTokenHash,
               originMessageId: message.id,
               chainDepth: 0,
               dispatchedAt: inFlight?.dispatchedAt ?? now,
@@ -1374,7 +1437,7 @@ async function triageAndDispatch(
               deliveryState: "dispatched",
               attempts: inFlight?.attempts ?? 1,
               casual,
-              relayTokenHash: await hashTaskToken(relayToken),
+              relayTokenHash: null,
               prevRelayTokenHash: null,
               relayedAt: null,
               failedAt: null,
@@ -1388,8 +1451,7 @@ async function triageAndDispatch(
             displayName: profile.displayName,
             systemName: profile.systemName,
             partnerName: profile.partnerName,
-            taskToken: token,
-            relayToken,
+            taskToken: token ?? undefined,
             casual,
           });
         }
@@ -1698,8 +1760,7 @@ function singleReactionTask(
   profiles: ProfileData[],
   profile: ProfileData,
   message: { id: number; body: string; authorLabel: string },
-  taskToken: string,
-  relayToken: string,
+  taskToken: string | null,
   casual: boolean,
 ): string {
   const ownerProfile = profiles.find((p) => p.accountKey === "owner");
@@ -1715,8 +1776,7 @@ function singleReactionTask(
         displayName: profile.displayName,
         systemName: profile.systemName,
         partnerName: profile.partnerName,
-        taskToken,
-        relayToken,
+        taskToken: taskToken ?? undefined,
         casual,
       },
     ],
@@ -1841,8 +1901,7 @@ async function redispatchStalledReactions(
       delay: number;
       profile: ProfileData;
       message: { id: number; body: string; authorLabel: string };
-      token: string;
-      relayToken: string;
+      token: string | null;
     }[] = [];
     for (const { row, delay } of due) {
       const profile = profiles.find((pr) => pr.accountKey === row.accountKey);
@@ -1852,8 +1911,9 @@ async function redispatchStalledReactions(
         .from(schema.messages)
         .where(eq(schema.messages.id, row.messageId));
       if (!message) continue;
-      const token = newTaskToken();
-      const relayToken = newTaskToken();
+      // Token only for the owner's partner; relayed assignments
+      // are re-dispatched token-free like the first dispatch.
+      const token = profile.accountKey === "owner" ? newTaskToken() : null;
       const claimedAt = new Date(now);
       // Typing expiry is capped at the assignment's attempt window
       // (creation + all backoff delays + one TTL) so retries do not
@@ -1868,9 +1928,9 @@ async function redispatchStalledReactions(
           dispatchedAt: claimedAt,
           expiresAt: new Date(Math.min(now + PARTNER_ACTIVITY_TTL_MS, windowEnd)),
           prevTaskTokenHash: row.taskTokenHash,
-          taskTokenHash: await hashTaskToken(token),
-          prevRelayTokenHash: row.relayTokenHash,
-          relayTokenHash: await hashTaskToken(relayToken),
+          taskTokenHash: token ? await hashTaskToken(token) : null,
+          prevRelayTokenHash: null,
+          relayTokenHash: null,
           deliveryState: "dispatched",
           relayedAt: null,
           acknowledgedAt: null,
@@ -1902,7 +1962,7 @@ async function redispatchStalledReactions(
         )
         .returning();
       if (claimed.length === 0) continue;
-      claimedBatch.push({ row, delay, profile, message, token, relayToken });
+      claimedBatch.push({ row, delay, profile, message, token });
     }
     if (claimedBatch.length === 0) return result;
     const ownerProfile = profiles.find((pr) => pr.accountKey === "owner");
@@ -1914,13 +1974,12 @@ async function redispatchStalledReactions(
       authorLabel: first.message.authorLabel,
       body: first.message.body,
       messageId: first.message.id,
-      reactions: claimedBatch.map(({ row, profile, message, token, relayToken }) => ({
+      reactions: claimedBatch.map(({ row, profile, message, token }) => ({
         isOwner: profile.accountKey === "owner",
         displayName: profile.displayName,
         systemName: profile.systemName,
         partnerName: profile.partnerName,
-        taskToken: token,
-        relayToken,
+        taskToken: token ?? undefined,
         casual: row.casual,
         messageId: message.id,
         authorLabel: message.authorLabel,
@@ -2071,10 +2130,9 @@ async function afterPartnerPost(
     const reactions: PartnerReactionPair[] = [];
     for (const { profile, casual } of targets) {
       const inFlight = await inFlightDispatch(ctx, profile.accountKey, posted.id);
-      const token = newTaskToken();
-      const relayToken = newTaskToken();
-      const taskTokenHash = await hashTaskToken(token);
-      const relayTokenHash = await hashTaskToken(relayToken);
+      const token = profile.accountKey === "owner" ? newTaskToken() : null;
+      const taskTokenHash = token ? await hashTaskToken(token) : null;
+      const relayTokenHash = null;
       await db
         .insert(schema.partnerActivities)
         .values({
@@ -2117,8 +2175,7 @@ async function afterPartnerPost(
           displayName: profile.displayName,
           systemName: profile.systemName,
           partnerName: profile.partnerName,
-          taskToken: token,
-          relayToken,
+          taskToken: token ?? undefined,
           casual,
         });
       }
@@ -2927,6 +2984,10 @@ export const Actions = {
       body: z.string().trim().min(1, encodeMessage("validation.message_required")).max(500),
       expression: expressionSchema.default("normal"),
       taskToken: taskTokenSchema,
+      // The assigned message this post answers, when a partner
+      // works a relayed (token-free) assignment under their own
+      // verified identity. Ignored for human posts.
+      replyToMessageId: z.number().int().positive().optional(),
     }),
     response: z.object({
       id: z.number(),
@@ -2935,7 +2996,11 @@ export const Actions = {
       reacting: z.array(z.string()),
     }),
     async handler(ctx, args) {
-      const me = await requireWrite(ctx, args.taskToken, ["avatar", "reaction"]);
+      const me = await attachVerifiedAssignment(
+        ctx,
+        await requireWrite(ctx, args.taskToken, ["avatar", "reaction"]),
+        args.replyToMessageId,
+      );
       const db = ctx.db<typeof schema>();
       // Idempotency: a re-dispatched duplicate assignment task must
       // not post twice. Claim completion atomically before posting;
@@ -3095,7 +3160,11 @@ export const Actions = {
     }),
     response: z.object({ active: z.boolean() }),
     async handler(ctx, args) {
-      const me = await requireWrite(ctx, args.taskToken, ["reaction"]);
+      const me = await attachVerifiedAssignment(
+        ctx,
+        await requireWrite(ctx, args.taskToken, ["reaction"]),
+        args.id,
+      );
       const db = ctx.db<typeof schema>();
       // Duplicate assignment task: the reaction already landed;
       // toggling again would remove it.
@@ -3111,6 +3180,18 @@ export const Actions = {
           ),
         );
       if (existing) {
+        // Already reacted while an assignment for this message is
+        // pending: that reaction is the answer, so complete the
+        // assignment instead of toggling the reaction back off.
+        if (me.reactionActivity && me.accountKey) {
+          await clearPartnerActivities(
+            ctx,
+            me.accountKey,
+            me.reactionActivity.messageId,
+          );
+          ctx.invalidateQueries();
+          return { active: true };
+        }
         await db.delete(schema.reactions).where(eq(schema.reactions.id, existing.id));
         ctx.invalidateQueries();
         return { active: false };
@@ -3446,10 +3527,17 @@ export const Actions = {
     request: z.object({
       stickerId: z.number().int().positive(),
       expression: expressionSchema.default("normal"),
+      // The assigned message this sticker answers, when a partner
+      // works a relayed assignment under their verified identity.
+      messageId: z.number().int().positive().optional(),
     }),
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
-      const me = await requireWrite(ctx);
+      const me = await attachVerifiedAssignment(
+        ctx,
+        await requireWrite(ctx),
+        args.messageId,
+      );
       const db = ctx.db<typeof schema>();
       const [sticker] = await db
         .select()
@@ -3458,9 +3546,53 @@ export const Actions = {
       if (!sticker || sticker.hidden) {
         throw messageError("error.sticker_not_in_list");
       }
+      // Claim the assignment atomically before posting, like
+      // addMessage, so a duplicate relay cannot post twice.
+      if (me.reactionActivity && me.accountKey) {
+        if (me.reactionActivity.completed) {
+          return {
+            id: me.reactionActivity.completedMessageId ?? me.reactionActivity.messageId,
+          };
+        }
+        const claimedAt = new Date();
+        const claimed = await db
+          .update(schema.partnerActivities)
+          .set({
+            completedAt: claimedAt,
+            deliveryState: "completed",
+            acknowledgedAt: claimedAt,
+            expiresAt: claimedAt,
+            updatedAt: claimedAt,
+          })
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, me.accountKey),
+              eq(schema.partnerActivities.messageId, me.reactionActivity.messageId),
+              isNull(schema.partnerActivities.completedAt),
+            ),
+          )
+          .returning();
+        if (claimed.length === 0) {
+          const [row] = await db
+            .select()
+            .from(schema.partnerActivities)
+            .where(
+              and(
+                eq(schema.partnerActivities.accountKey, me.accountKey),
+                eq(schema.partnerActivities.messageId, me.reactionActivity.messageId),
+              ),
+            );
+          return { id: row?.completedMessageId ?? me.reactionActivity.messageId };
+        }
+      }
       const id = await postStickerMessage(ctx, me, sticker.id, args.expression);
       if (me.isAgent && me.accountKey) {
-        await clearPartnerActivities(ctx, me.accountKey);
+        await clearPartnerActivities(
+          ctx,
+          me.accountKey,
+          me.reactionActivity?.messageId,
+          id,
+        );
         ctx.invalidateQueries();
       }
       return { id };
@@ -4238,25 +4370,61 @@ export const Actions = {
   confirmReactionRelay: defineAction({
     description: actionDescriptions.confirmReactionRelay,
     request: z.object({
-      relayToken: z.string().min(1).max(200),
+      // Legacy credential, still accepted; new dispatch tasks
+      // confirm by messageId + partnerName with no secret at all.
+      relayToken: z.string().min(1).max(200).optional(),
+      messageId: z.number().int().positive().optional(),
+      partnerName: z.string().trim().min(1).max(50).optional(),
       relayed: z.boolean(),
     }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const db = ctx.db<typeof schema>();
-      const hash = await hashTaskToken(args.relayToken);
-      const [row] = await db
-        .select()
-        .from(schema.partnerActivities)
-        .where(
-          or(
-            eq(schema.partnerActivities.relayTokenHash, hash),
-            eq(schema.partnerActivities.prevRelayTokenHash, hash),
-          ),
-        );
-      // The relay token is the credential; an unknown one fails
-      // closed instead of recording a relay that never happened.
-      if (!row) throw messageError("error.member_required");
+      let row: typeof schema.partnerActivities.$inferSelect | undefined;
+      if (args.relayToken) {
+        const hash = await hashTaskToken(args.relayToken);
+        [row] = await db
+          .select()
+          .from(schema.partnerActivities)
+          .where(
+            or(
+              eq(schema.partnerActivities.relayTokenHash, hash),
+              eq(schema.partnerActivities.prevRelayTokenHash, hash),
+            ),
+          );
+        // An unknown legacy token fails closed.
+        if (!row) throw messageError("error.member_required");
+      } else if (args.messageId !== undefined && args.partnerName) {
+        // Token-free confirmation. This only records the relay and
+        // starts its 75-second grace (or back-dates for a sooner
+        // re-dispatch); it never completes an assignment, posts, or
+        // reveals anything, so the spoofing impact is bounded to
+        // shifting one retry. Still, only the owner side may call
+        // it: the verified owner (person or partner), or the
+        // viewer-less dispatch task itself. Other members may not
+        // confirm someone else's relay.
+        const me = caller(ctx);
+        if (me.accountKey && !me.isOwner) {
+          throw messageError("error.member_required");
+        }
+        const profiles = await loadProfiles(ctx);
+        const profile = profiles.find((pr) => pr.partnerName === args.partnerName);
+        if (!profile || profile.accountKey === "owner") {
+          throw messageError("error.member_required");
+        }
+        [row] = await db
+          .select()
+          .from(schema.partnerActivities)
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, profile.accountKey),
+              eq(schema.partnerActivities.messageId, args.messageId),
+            ),
+          );
+        if (!row) throw messageError("error.member_required");
+      } else {
+        throw messageError("error.member_required");
+      }
       if (row.acknowledgedAt || row.deliveryState === "failed" || row.completedAt) {
         return { ok: true };
       }
@@ -4308,8 +4476,7 @@ export const Actions = {
       const profiles = await loadProfiles(ctx);
       const profile = profiles.find((p) => p.accountKey === row.accountKey);
       if (!profile) throw messageError("error.member_not_on_board");
-      const token = newTaskToken();
-      const relayToken = newTaskToken();
+      const token = profile.accountKey === "owner" ? newTaskToken() : null;
       const now = new Date();
       const inFlight = await inFlightDispatch(ctx, row.accountKey, row.messageId);
       await db
@@ -4325,9 +4492,9 @@ export const Actions = {
           completedMessageId: null,
           expiresAt: new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS),
           prevTaskTokenHash: row.taskTokenHash,
-          taskTokenHash: await hashTaskToken(token),
-          prevRelayTokenHash: row.relayTokenHash,
-          relayTokenHash: await hashTaskToken(relayToken),
+          taskTokenHash: token ? await hashTaskToken(token) : null,
+          prevRelayTokenHash: null,
+          relayTokenHash: null,
           updatedAt: now,
         })
         .where(eq(schema.partnerActivities.id, row.id));
@@ -4340,7 +4507,7 @@ export const Actions = {
       let accepted = false;
       try {
         const spawned = await ctx.agent.spawnTask(
-          singleReactionTask(profiles, profile, message, token, relayToken, row.casual),
+          singleReactionTask(profiles, profile, message, token, row.casual),
           { dedupeKey: `message-board-reaction-resend-${row.id}-${now.getTime()}` },
         );
         accepted = spawned.ok;
@@ -4389,6 +4556,22 @@ export const Actions = {
         throw messageError("error.partner_activity_self_only");
       }
       const db = ctx.db<typeof schema>();
+      // A completed assignment stays completed: a duplicate relay
+      // calling typing/done must not resurrect its typing line.
+      // (Token identity already knows; verified identity checks
+      // the row itself.)
+      if (args.messageId !== undefined && !me.reactionActivity) {
+        const [existing] = await db
+          .select()
+          .from(schema.partnerActivities)
+          .where(
+            and(
+              eq(schema.partnerActivities.accountKey, me.accountKey),
+              eq(schema.partnerActivities.messageId, args.messageId),
+            ),
+          );
+        if (existing?.completedAt) return { ok: true };
+      }
       if (args.state === "done") {
         await clearPartnerActivities(ctx, me.accountKey, args.messageId);
       } else if (args.messageId !== undefined) {
@@ -4406,7 +4589,16 @@ export const Actions = {
           })
           .onConflictDoUpdate({
             target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
-            set: { updatedAt: now, expiresAt, acknowledgedAt: now, deliveryState: "acknowledged" },
+            // failedAt cleared too: a partner arriving after the
+            // retries exhausted still acknowledges, and the
+            // undelivered notice goes away.
+            set: {
+              updatedAt: now,
+              expiresAt,
+              acknowledgedAt: now,
+              deliveryState: "acknowledged",
+              failedAt: null,
+            },
           });
       }
       ctx.invalidateQueries();

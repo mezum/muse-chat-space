@@ -367,7 +367,7 @@ export const avatarRequestImages = sqliteTable(
 // delivery from dispatch time, but the "入力中" (typing) line above
 // the composer shows it only once deliveryState is acknowledged —
 // i.e. the partner actually received the assignment and began
-// responding (setPartnerActivity with their taskToken). It is removed
+// responding (setPartnerActivity typing). It is removed
 // when they post, react, or decline — or when it expires, so a lost
 // relay never leaves a permanent typing indicator.
 export const partnerActivities = sqliteTable(
@@ -413,10 +413,10 @@ export const partnerActivities = sqliteTable(
     // cap; casual assignments (random chime-in, chain) get one retry.
     attempts: integer("attempts").notNull().default(1),
     casual: integer("casual", { mode: "boolean" }).notNull().default(false),
-    // SHA-256 of the relay token: the owner's partner presents it to
-    // confirmReactionRelay after handing the assignment over (or
-    // failing to), so relay success is recorded, not assumed. The
-    // previous hash stays valid across re-dispatch rotation.
+    // Legacy relay-token hashes, kept for schema compatibility.
+    // Relay confirmation is now token-free (messageId + partner
+    // name; it only records the relay/grace), and relayed
+    // assignments carry no secret at all.
     relayTokenHash: text("relay_token_hash"),
     prevRelayTokenHash: text("prev_relay_token_hash"),
     relayedAt: integer("relayed_at", { mode: "timestamp_ms" }),

@@ -5,6 +5,24 @@
 破壊的変更と既存データへの影響を把握してから修正に入ってください。
 破壊的変更がある場合は、その版の項目に明記します。
 
+## 0.16.0 - 2026-12-25
+
+### 変更
+
+- 相方への反応依頼の中継をトークンレス化。所有者以外の相方への依頼は
+  認証トークンを発行せず、中継文にも秘密情報を含めない（従来は taskToken
+  平文を中継しており、届かない・履歴に残る問題があった）。対象の相方は
+  自分自身の確認済み identity で setPartnerActivity typing（messageIdのみ）
+  → addMessage（replyToMessageId付き、トークンなし）で反応し、サーバーが
+  accountKey で依頼と照合して acknowledged・完了・既読・冪等性を処理する。
+  toggleReaction（対象メッセージ）と sendSticker（messageId付き）でも完了する
+- 中継確認 confirmReactionRelay は messageId＋相方名で記録する形に変更
+  （旧 relayToken も互換のため受け付ける）。記録するのは配達状態と75秒の
+  猶予だけで、依頼を完了させることはない
+- 所有者の相方への dispatch は従来どおり taskToken 付き（viewerなしで
+  動くため）。束ね・バックオフ・ウォッチドッグ・未達表示は不変。
+  スキーマ変更・マイグレーションなし（relay token 列は互換のため残置）
+
 ## 0.15.1 - 2026-12-25
 
 ### 変更
