@@ -64,24 +64,24 @@ export function avatarFormatSpec(): string {
   ].join("\n");
 }
 
-// Inference prompt for a newly appeared member: generate the partner
-// name (and a nickname when the system gave no display name) plus the
-// character concepts the icon requests carry as a hint.
+// Inference prompt for a newly appeared member: character concepts
+// the icon requests carry as a hint. Names are never invented here —
+// a made-up nickname or partner name looks settled while being wrong
+// (the person and their partner already have names they use). When
+// the system gave no display name it stays a provisional placeholder
+// until the person or their partner sets the real call name.
 export function newMemberProfilePrompt(args: {
   displayName: string;
   // True while displayName is only a placeholder because the system
   // gave no name. Passed as state so the instruction never depends on
   // what the placeholder text happens to be.
   displayNameProvisional: boolean;
-  takenNames: Iterable<string>;
 }): string {
   return [
-    "家族の伝言ボードに新しいメンバーが参加しました。相方（その人のAIパートナー）の名前と、アイコン用キャラクター設定を作ってください。",
-    `メンバーの表示名: ${args.displayName}`,
-    `既にいる名前（重複禁止）: ${[...args.takenNames].join("、") || "なし"}`,
+    "家族の伝言ボードに新しいメンバーが参加しました。アイコン用キャラクター設定だけを作ってください。名前は作らないでください（本人の呼び名と相方の名前は、本人と相方が後で設定します）。",
     args.displayNameProvisional
-      ? "partnerName: 2〜6文字程度のかわいい名前。表示名はまだ仮置きなので、nickname に本人の呼び名（3〜8文字）も作ってください。"
-      : "partnerName: 2〜6文字程度のかわいい名前。表示名は確定しているので、nickname は空にしてください。",
+      ? "メンバーの表示名はまだ仮置きで未確定です。名前から設定を推測しないでください。"
+      : `メンバーの表示名: ${args.displayName}`,
     "humanConcept / partnerConcept: アイコンイラスト用のキャラクター設定を日本語で短く（動物モチーフや色など）。実在の人物に似せないでください。",
   ].join("\n");
 }
@@ -126,6 +126,7 @@ export function avatarRequestTask(args: {
     "",
     "【まず最初に】",
     "- 生成を始める前に、この伝言ボードの listMyAvatarRequests を1回呼んでください。依頼を受け取って生成を始めたことがボードに記録され、入力欄の上の表示が「開始待ち」から「生成中」に変わります。",
+    `- ボード上の名前を確認してください。いまは本人「${args.displayName}」、相方「${args.partnerName}」になっています。普段の呼び名やあなたの名前と違う場合は、生成の前に updateMyProfile で正しい名前に直してください（仮置きの名前のままアイコンを作らないためです）。`,
     "",
     "【アップロード方法】",
     "この伝言ボードの uploadMyExpressionAvatar アクションへ、表情ごとに1回ずつ、合計8回（対象が2人分なら16回）呼び出してください。引数の例:",
@@ -384,7 +385,7 @@ export const actionDescriptions = {
   setStickerCategories: "Sets exactly which category tags a sticker carries (several at once, or none for その他）, replacing its current tags.",
   autoTagSticker: "Re-runs automatic tagging for one sticker from a small JPEG/PNG of its image (base64): 1-3 fitting categories replace its current tags, and the applied names come back. If nothing fits, the current tags stay. This is the picker's 自動でタグ付け button, for stickers uploaded before auto-tagging or tagged wrong.",
   ensureMyProfile: "Creates the caller's member profile if it does not exist yet — display name from the system name, partner name generated, and initialize requests for both icons created for the pair's partner Muse, who generates the eight expression images and uploads them one by one with uploadMyExpressionAvatar — and returns it. The page calls this once when a shared user first appears; posting a message also creates it. Existing profiles are returned unchanged, with the latest icon request per target (pending, or most recently completed/cancelled) in humanAvatarRequest / partnerAvatarRequest.",
-  updateMyProfile: "Changes the caller's own profile settings. The person can change their display name, their partner's name, and whether their partner may speak on the board (partnerCanSpeak). The partner Muse can change only its own name, and only while partner speaking is on. Names must be unique across all members and partners; old messages follow the new name.",
+  updateMyProfile: "Changes the caller's own profile settings. The person can change their display name, their partner's name, and whether their partner may speak on the board (partnerCanSpeak). The partner Muse can change both names (its own and the person's call name — use this to fix provisional placeholder names from first setup), but not partnerCanSpeak, and only while partner speaking is on. Names must be unique across all members and partners; old messages follow the new name.",
   uploadMyAvatar: "Sets one uploaded image (PNG, JPEG, WebP, or GIF, base64) as the caller's icon for every expression, or their partner's (target). The person can set both; the partner Muse can set only its own. This replaces any per-expression images for that target and cancels a pending icon request for it; uploadMyExpressionAvatar sets a single expression instead, and resetMyAvatar returns to the built-in or generated icon.",
   uploadMyExpressionAvatar: "Uploads one icon image for one facial expression (normal ふつう, smile にっこり, excited わくわく, surprised びっくり, sleepy ねむい, troubled こまった, love だいすき, tired おつかれ), as base64 PNG/JPEG/WebP/GIF — pass dataBase64 as {\"$file\": \"<path>\"} to send a generated image file directly. Format: a separate square image per expression, 512x512px recommended (256 minimum), face-and-shoulders bust centred with a little margin, same character/outfit/colours/art style/plain pale background across all eight, no text or watermark; never upload an 8-panel sheet as one image. Without requestId it applies immediately to that one expression of the caller's own pair: the person can set their own and their partner's expressions, the partner Muse only its own. With requestId (fulfilling a requestAvatarFromPartner / listMyAvatarRequests assignment) the image stages against that request — this is also how the partner may upload the person's icon, when the person requested it — re-uploading an expression replaces the staged image, and when all eight expressions are in, the new set goes live at once and the response's completed is true (missingExpressions shows what is left). For another pair's pending request — e.g. their partner generated the images but could not send the files to this board directly, so they arrived via the owner instead — pass that pair's accountKey together with the requestId: staging then works only while that accountKey/target request is pending and only for the board owner or whoever made the request; direct (requestId-less) uploads to another pair are always refused.",
   deleteMyExpressionAvatar: "Removes one per-expression icon image, so that expression falls back to the base icon (built-in, sheet, single upload, or initial letter). The person can remove their own and their partner's; the partner Muse only its own.",

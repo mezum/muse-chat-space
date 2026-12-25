@@ -90,7 +90,8 @@ export const memberProfiles = sqliteTable(
     systemName: text("system_name"),
     displayName: text("display_name").notNull(),
     // True while displayName is only a placeholder because the system
-    // gave no name, so a generated nickname may replace it. State, not
+    // gave no name; the person or their partner replaces it with the
+    // real call name (names are never invented). State, not
     // a name comparison: a member may genuinely use the placeholder
     // text as their name, and choosing a name in settings clears this.
     displayNameProvisional: integer("display_name_provisional", { mode: "boolean" })

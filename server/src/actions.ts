@@ -332,75 +332,39 @@ async function ensureProfile(
     throw messageError("error.profile_prepare_failed");
   }
   ctx.invalidateQueries();
-  // Generate what the system could not provide: partner name and the
-  // character concepts the avatar sheets are drawn from. One small
-  // inference call; any failure keeps the fallback names.
+  // Generate the character concepts the avatar sheets are drawn
+  // from. One small inference call; any failure keeps the concepts
+  // empty. Names are not generated: a provisional display name stays
+  // provisional until the person or their partner sets the real call
+  // name (the icon assignment asks the partner to check both names),
+  // and the partner name stays the fallback until the partner sets
+  // their own. Inventing either produced settled-looking wrong names.
   let profile: ProfileData = { ...initial, exists: true };
   try {
     const verdict = await ctx.inference.complete(
       newMemberProfilePrompt({
         displayName: profile.displayName,
         displayNameProvisional: profile.displayNameProvisional,
-        takenNames: taken,
       }),
       {
         schema: z.object({
-          partnerName: z.string().max(20),
-          nickname: z.string().max(20),
           humanConcept: z.string().max(200),
           partnerConcept: z.string().max(200),
         }),
         timeout_secs: 20,
       },
     );
-    const nickname = cleanName(verdict.nickname);
-    // Someone may have renamed themselves in settings while generation
-    // was running; their edit wins over the generated names.
+    // Reload so a rename made while generation ran is preserved;
+    // only the concepts are written back.
     const current = (await loadProfile(ctx, profile.accountKey)) ?? profile;
-    // A rename during generation wins — including renaming to the
-    // placeholder text itself, which flips the provisional flag off
-    // without changing the string.
-    const renamedDuringGeneration =
-      current.displayName !== profile.displayName ||
-      (profile.displayNameProvisional && !current.displayNameProvisional);
-    const adoptNickname =
-      !renamedDuringGeneration && profile.displayNameProvisional && nickname !== null;
-    const displayName = renamedDuringGeneration
-      ? current.displayName
-      : adoptNickname
-        ? uniqueName(nickname, taken)
-        : profile.displayName;
-    const displayNameProvisional = adoptNickname
-      ? false
-      : renamedDuringGeneration
-        ? current.displayNameProvisional
-        : profile.displayNameProvisional;
-    const partnerName =
-      current.partnerName !== profile.partnerName
-        ? current.partnerName
-        : uniqueName(
-            cleanName(verdict.partnerName) ?? profile.partnerName,
-            new Set([...taken, displayName]),
-          );
     profile = {
       ...current,
-      displayName,
-      displayNameProvisional,
-      partnerName,
-      shortName:
-        displayName === current.displayName
-          ? current.shortName
-          : uniqueShortName(shortFromDisplay(displayName), profiles, profile.accountKey),
       avatarConcept: verdict.humanConcept.trim() || null,
       partnerAvatarConcept: verdict.partnerConcept.trim() || null,
     };
     await db
       .update(schema.memberProfiles)
       .set({
-        displayName: profile.displayName,
-        displayNameProvisional: profile.displayNameProvisional,
-        partnerName: profile.partnerName,
-        shortName: profile.shortName,
         avatarConcept: profile.avatarConcept,
         partnerAvatarConcept: profile.partnerAvatarConcept,
         updatedAt: new Date(),
@@ -2382,7 +2346,11 @@ export const Actions = {
       ) {
         throw messageError("error.profile_no_changes");
       }
-      if (me.isAgent && (args.displayName !== undefined || args.partnerCanSpeak !== undefined)) {
+      // The partner may fix both names — it knows the person's call
+      // name and its own, which first setup may have left as
+      // placeholders — but whether it may speak stays the person's
+      // own choice.
+      if (me.isAgent && args.partnerCanSpeak !== undefined) {
         throw messageError("error.profile_person_fields_self_only");
       }
       const requestedDisplayName = cleanName(args.displayName);
