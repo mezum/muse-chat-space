@@ -56,7 +56,28 @@ function initialBg(label: string): string {
 }
 
 // Memoized: with up to 200 messages on screen, a refetch should only
-// re-render the bubbles that actually changed.
+// re-render the bubbles that actually changed. The avatar object is
+// rebuilt on every refetch, so compare its fields (including the
+// per-expression URLs) instead of object identity; identical URLs
+// keep the same <img> mounted, so no image reload flicker.
+function avatarPropsEqual(
+  prev: { label: string; expression?: Expression; size?: number; avatar?: AvatarInfo | null },
+  next: { label: string; expression?: Expression; size?: number; avatar?: AvatarInfo | null },
+): boolean {
+  const a = prev.avatar;
+  const b = next.avatar;
+  return (
+    prev.label === next.label &&
+    prev.expression === next.expression &&
+    prev.size === next.size &&
+    (a?.kind ?? null) === (b?.kind ?? null) &&
+    (a?.url ?? null) === (b?.url ?? null) &&
+    (a?.builtinLabel ?? null) === (b?.builtinLabel ?? null) &&
+    JSON.stringify(a?.expressionUrls ?? null) ===
+      JSON.stringify(b?.expressionUrls ?? null)
+  );
+}
+
 export const Avatar = memo(function Avatar({
   label,
   expression = "normal",
@@ -150,7 +171,7 @@ export const Avatar = memo(function Avatar({
       {label.slice(0, 1)}
     </span>
   );
-});
+}, avatarPropsEqual);
 
 export function ExpressionPicker({
   label,

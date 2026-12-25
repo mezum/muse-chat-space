@@ -1122,7 +1122,6 @@ async function dispatchAvatarRequests(
             requests.map((r) => r.id),
           ),
         );
-      ctx.invalidateQueries();
     }
     return result.ok;
   } catch {
@@ -1377,6 +1376,12 @@ async function triageAndDispatch(
   // of reaction assignments (plus optionally the important notice).
   // Rows first, so delivery is tracked while the task starts or is
   // relayed (the typing line itself shows only on acknowledgement).
+  // No ctx.invalidateQueries() in the reaction path (dispatch, typing,
+  // seen, completion, watchdog): each call broadcast a refetch to the
+  // owner's open board, so an owner-partner reaction visibly reloaded
+  // the whole screen several times, while other members' changes
+  // arrived quietly via polling. The client's 3-second busy poll
+  // (pending/typing assignments) already surfaces these changes.
   // A task that is not accepted leaves its rows back-dated
   // so the delivery watchdog re-sends instead of the assignment
   // vanishing silently.
@@ -1453,7 +1458,6 @@ async function triageAndDispatch(
           });
         }
       }
-      ctx.invalidateQueries();
     }
     // Everything coalesced into an existing in-flight dispatch and
     // no notice to send: spawn nothing.
@@ -1499,7 +1503,6 @@ async function triageAndDispatch(
             ),
           );
       }
-      ctx.invalidateQueries();
     }
     return false;
   };
@@ -1881,7 +1884,6 @@ async function redispatchStalledReactions(
             .returning();
           if (marked.length > 0) {
             result.failed += 1;
-            ctx.invalidateQueries();
           }
         }
         continue;
@@ -3136,17 +3138,16 @@ export const Actions = {
         }
         throw messageError("error.message_post_failed");
       }
-      // Show the message on open boards right away; triage (partner
-      // reactions, important-message notice) happens after, without
-      // delaying the post.
-      ctx.invalidateQueries();
+      // Triage (partner reactions, important-message notice) happens
+      // after the insert, without delaying the post. Open boards pick
+      // the message up via polling (the poster's client refetches on
+      // mutation settle); no invalidate broadcast here, see above.
       if (me.isAgent) {
         // A partner posting is the reaction itself: clear their typing
         // line, mark the origin and chain messages seen under the
         // partner's name, and maybe invite one other partner to
         // continue (decaying probability, capped depth).
         const reacting = await afterPartnerPost(ctx, me, inserted);
-        ctx.invalidateQueries();
         return { id: inserted.id, notified: false, reacting };
       }
       const { notified, reacting } = await triageAndDispatch(ctx, {
@@ -3242,11 +3243,9 @@ export const Actions = {
             me.accountKey,
             me.reactionActivity.messageId,
           );
-          ctx.invalidateQueries();
           return { active: true };
         }
         await db.delete(schema.reactions).where(eq(schema.reactions.id, existing.id));
-        ctx.invalidateQueries();
         return { active: false };
       }
       // Claim the assignment atomically before reacting, so a
@@ -3288,7 +3287,6 @@ export const Actions = {
           me.reactionActivity?.messageId ?? args.id,
         );
       }
-      ctx.invalidateQueries();
       return { active: true };
     },
   }),
@@ -3646,7 +3644,6 @@ export const Actions = {
           me.reactionActivity?.messageId,
           id,
         );
-        ctx.invalidateQueries();
       }
       return { id };
     },
@@ -4498,7 +4495,6 @@ export const Actions = {
           })
           .where(eq(schema.partnerActivities.id, row.id));
       }
-      ctx.invalidateQueries();
       return { ok: true };
     },
   }),
@@ -4587,7 +4583,6 @@ export const Actions = {
           })
           .where(eq(schema.partnerActivities.id, row.id));
       }
-      ctx.invalidateQueries();
       return { ok: true };
     },
   }),
@@ -4668,7 +4663,6 @@ export const Actions = {
             },
           });
       }
-      ctx.invalidateQueries();
       return { ok: true };
     },
   }),

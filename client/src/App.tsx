@@ -140,6 +140,11 @@ export function App() {
   const board = useQuery({
     queryKey: ["board"],
     queryFn: () => api.listBoard({}),
+    // A refetch must never blank or flicker the timeline: keep showing
+    // the previous page while the next one loads, and let structural
+    // sharing keep unchanged subtrees referentially stable.
+    placeholderData: (previous) => previous,
+    structuralSharing: true,
     // While a partner is reacting (typing line) or an icon set is in
     // flight, poll faster so the status above the composer feels live;
     // otherwise the calm 15-second interval is plenty.
@@ -1507,6 +1512,8 @@ function messageBubblePropsEqual(prev: MessageBubbleProps, next: MessageBubblePr
     a.authorAvatar.kind === b.authorAvatar.kind &&
     a.authorAvatar.url === b.authorAvatar.url &&
     a.authorAvatar.builtinLabel === b.authorAvatar.builtinLabel &&
+    JSON.stringify(a.authorAvatar.expressionUrls) ===
+      JSON.stringify(b.authorAvatar.expressionUrls) &&
     JSON.stringify(a.actor) === JSON.stringify(b.actor) &&
     a.createdAt === b.createdAt &&
     samePeople(a.seenBy, b.seenBy) &&
