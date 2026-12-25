@@ -314,18 +314,18 @@ export function App() {
 
   // While a text message is sending, the composer is disabled. When
   // the send finishes (success or failure) it becomes active again,
-  // and focus returns to it only when the message was sent from the
-  // keyboard (Shift+Enter / Ctrl/Cmd+Enter) — after a send-button
+  // and focus returns to it only when the message was sent with
+  // Shift+Enter (not Ctrl/Cmd+Enter, not the send button) — after a send-button
   // tap, refocusing would pop the phone keyboard back up.
   const wasSendingRef = useRef(false);
-  const sentViaKeyboardRef = useRef(false);
+  const sentViaShiftEnterRef = useRef(false);
   useEffect(() => {
     if (add.isPending) {
       wasSendingRef.current = true;
     } else if (wasSendingRef.current) {
       wasSendingRef.current = false;
-      if (sentViaKeyboardRef.current) composerRef.current?.focus();
-      sentViaKeyboardRef.current = false;
+      if (sentViaShiftEnterRef.current) composerRef.current?.focus();
+      sentViaShiftEnterRef.current = false;
     }
   }, [add.isPending]);
 
@@ -453,7 +453,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meForEnsure?.needsSetup, meForEnsure?.accountKey]);
 
-  const submit = (event?: FormEvent, fromPanel = false, viaKeyboard = false) => {
+  const submit = (event?: FormEvent, fromPanel = false, viaShiftEnter = false) => {
     event?.preventDefault();
     if (!body.trim()) {
       setBodyError(dict.board.writeFirst);
@@ -463,7 +463,7 @@ export function App() {
       return;
     }
     if (!add.isPending) {
-      sentViaKeyboardRef.current = viaKeyboard;
+      sentViaShiftEnterRef.current = viaShiftEnter;
       add.mutate();
     }
   };
@@ -481,10 +481,11 @@ export function App() {
     }
     // IME composition Enter must not send or break the line.
     if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-    // Ctrl/Cmd+Enter always sends.
+    // Ctrl/Cmd+Enter always sends, but does not refocus afterwards
+    // (only Shift+Enter does).
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
-      submit(undefined, false, true);
+      submit(undefined, false, false);
       return;
     }
     // Enter alone always makes a new line. On a desktop keyboard
