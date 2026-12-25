@@ -225,6 +225,7 @@ export function App() {
   // button while reading older messages.
   const [nearBottom, setNearBottom] = useState(true);
   const firstLoadRef = useRef(true);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const lastCountRef = useRef(0);
 
   const add = useMutation({
@@ -249,6 +250,19 @@ export function App() {
     onError,
     onSettled: invalidate,
   });
+
+  // While a text message is sending, the composer is disabled; when
+  // the send finishes (success or failure) it becomes active again
+  // with focus back in it, ready for the next message.
+  const wasSendingRef = useRef(false);
+  useEffect(() => {
+    if (add.isPending) {
+      wasSendingRef.current = true;
+    } else if (wasSendingRef.current) {
+      wasSendingRef.current = false;
+      composerRef.current?.focus();
+    }
+  }, [add.isPending]);
 
   const requestUpdate = useMutation({
     mutationFn: () => api.requestBoardUpdate({}),
@@ -1012,6 +1026,8 @@ export function App() {
                   <div className="relative min-w-0 flex-1">
                     <textarea
                       {...FIELDS.addMessage.body}
+                      ref={composerRef}
+                      disabled={add.isPending}
                       id="note-body"
                       value={body}
                       onChange={(event) => {
@@ -1021,7 +1037,7 @@ export function App() {
                       onKeyDown={onComposerKeyDown}
                       rows={Math.min(4, Math.max(1, body.split("\n").length))}
                       placeholder={dict.board.composerPlaceholder}
-                      className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-2.5 pr-12 pl-3.5 text-base text-[var(--text)] shadow-sm placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none"
+                      className="w-full resize-none rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-2.5 pr-12 pl-3.5 text-base text-[var(--text)] shadow-sm placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50"
                     />
                     {/* Inside the input's bottom-right corner. A one-line
                         input is 46px tall (24px line + 20px padding + 2px
