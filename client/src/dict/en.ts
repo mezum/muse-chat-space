@@ -123,6 +123,14 @@ export const enDict: Dict = {
     writeFirst: "Write a message before sending.",
     importantNotified:
       "Marked as important, so everyone except the sender was notified with the contents.",
+    typing: (name: string) => `${name} is typing…`,
+    reactionRequested: (names: string) => `Asked ${names} to react`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} is generating ${target}'s icon: ${done}/${total} (${minutes} min since the request)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} has the request to generate ${target}'s icon — waiting to start (${minutes} min)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `The icon request for ${target} has not reached ${partner} yet (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker posted. Categories: ${categories}`,
     stickerPostedOther:
@@ -365,6 +373,7 @@ export const enDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "You can't cancel someone else's icon request.",
     "error.avatar_request_cancel_failed": () => "The request couldn't be cancelled.",
     "error.avatar_reset_failed": () => "The icon couldn't be restored.",
+    "error.partner_activity_self_only": () => "Only the partner themselves can change their typing indicator.",
     "validation.category_name_required": () => "Please write a category name.",
     "validation.message_required": () => "Please write a message.",
     "validation.name_required": () => "Please write a name.",

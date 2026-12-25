@@ -102,6 +102,14 @@ export const itDict: Dict = {
     writeFirst: "Scrivi un messaggio prima di inviarlo.",
     importantNotified:
       "È stato notificato come messaggio importante, con il contenuto, a tutti tranne chi l'ha scritto.",
+    typing: (name: string) => `${name} sta scrivendo…`,
+    reactionRequested: (names: string) => `Chiesta una reazione a ${names}`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} sta generando l'icona di ${target}: ${done}/${total} (${minutes} min dalla richiesta)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} ha ricevuto la richiesta per l'icona di ${target}; in attesa di iniziare (${minutes} min)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `La richiesta per l'icona di ${target} non ha ancora raggiunto ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker pubblicato. Categorie: ${categories}`,
     stickerPostedOther:
@@ -336,6 +344,7 @@ export const itDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "Non puoi annullare la richiesta icona di un'altra persona.",
     "error.avatar_request_cancel_failed": () => "Non è stato possibile annullare la richiesta.",
     "error.avatar_reset_failed": () => "Non è stato possibile ripristinare l'icona.",
+    "error.partner_activity_self_only": () => "Solo il compagno stesso può cambiare il suo indicatore di scrittura.",
     "validation.category_name_required": () => "Scrivi un nome di categoria.",
     "validation.message_required": () => "Scrivi un messaggio.",
     "validation.name_required": () => "Scrivi un nome.",

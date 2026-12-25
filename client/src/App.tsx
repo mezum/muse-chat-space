@@ -121,7 +121,21 @@ export function App() {
   const board = useQuery({
     queryKey: ["board"],
     queryFn: () => api.listBoard({}),
-    refetchInterval: 15_000,
+    // While a partner is reacting (typing line) or an icon set is in
+    // flight, poll faster so the status above the composer feels live;
+    // otherwise the calm 15-second interval is plenty.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const busy =
+        (data?.activities.length ?? 0) > 0 ||
+        (data?.members.some(
+          (m) =>
+            m.humanAvatarRequest?.status === "pending" ||
+            m.partnerAvatarRequest?.status === "pending",
+        ) ??
+          false);
+      return busy ? 5_000 : 15_000;
+    },
   });
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["board"] });
 
@@ -211,9 +225,13 @@ export function App() {
       setStickerOpen(false);
       setBodyError("");
       setNotice(
-        result.notified
-          ? dict.board.importantNotified
-          : "",
+        result.reacting.length > 0
+          ? dict.board.reactionRequested(
+              result.reacting.join(dict.common.listSeparator),
+            )
+          : result.notified
+            ? dict.board.importantNotified
+            : "",
       );
       nearBottomRef.current = true;
     },
@@ -821,6 +839,7 @@ export function App() {
               {notice}
             </p>
           )}
+          {board.data && <PartnerStatusLines board={board.data} />}
           {!board.data ? null : me?.isAgent && me.profile && !me.profile.partnerCanSpeak ? (
             <p className="pb-3 text-sm text-[var(--wall-text)]">
               {dict.board.partnerSpeechOff(me.profile.displayName)}
@@ -959,6 +978,55 @@ export function App() {
           onError={onError}
         />
       )}
+    </div>
+  );
+}
+
+// The status lines above the composer: partners currently reacting
+// (typing), and icon sets being generated — who is making whose icon,
+// how far along, and how long the request has been waiting. This is
+// the always-visible counterpart of the per-icon status in settings,
+// so a long generation never looks like nothing is happening.
+function PartnerStatusLines({ board }: { board: Board }) {
+  const typingNames = [...new Set(board.activities.map((a) => a.partnerName))];
+  const now = Date.now();
+  const iconLines: string[] = [];
+  for (const member of board.members) {
+    const requests = [
+      { request: member.humanAvatarRequest, target: member.displayName },
+      { request: member.partnerAvatarRequest, target: member.partnerName },
+    ];
+    for (const { request, target } of requests) {
+      if (!request || request.status !== "pending") continue;
+      const minutes = Math.max(
+        0,
+        Math.floor((now - new Date(request.createdAt).getTime()) / 60_000),
+      );
+      const done = request.uploadedExpressions.length;
+      if (done > 0 || request.acknowledgedAt) {
+        iconLines.push(
+          dict.board.iconGenerating(member.partnerName, target, done, 8, minutes),
+        );
+      } else if (request.dispatchedAt) {
+        iconLines.push(dict.board.iconWaitingStart(member.partnerName, target, minutes));
+      } else {
+        iconLines.push(dict.board.iconUndelivered(member.partnerName, target, minutes));
+      }
+    }
+  }
+  if (typingNames.length === 0 && iconLines.length === 0) return null;
+  return (
+    <div aria-live="polite" className="pb-1.5">
+      {typingNames.map((name) => (
+        <p key={name} className="animate-pulse text-sm font-bold text-[var(--wall-text)]">
+          {dict.board.typing(name)}
+        </p>
+      ))}
+      {iconLines.map((line) => (
+        <p key={line} className="text-sm text-[var(--wall-dim)]">
+          {line}
+        </p>
+      ))}
     </div>
   );
 }

@@ -15,7 +15,7 @@
 // arguments.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 import {
@@ -29,8 +29,8 @@ import {
   actionDescriptions,
   avatarFormatSpec,
   avatarRequestTask,
-  importantMessageJudgmentPrompt,
-  importantMessageNotificationTask,
+  messageDispatchTask,
+  messageTriagePrompt,
   newMemberProfilePrompt,
   stickerAutoTagPrompt,
 } from "./prompts";
@@ -620,6 +620,11 @@ const avatarRequestSchema = z.object({
   missingExpressions: z.array(expressionSchema),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
+  // Delivery/acknowledgement of the assignment, for the status line
+  // above the composer: dispatchedAt null = not yet delivered to the
+  // partner, acknowledgedAt set = the partner has started generating.
+  dispatchedAt: z.string().nullable(),
+  acknowledgedAt: z.string().nullable(),
 });
 
 type AvatarRequestDescriptor = z.infer<typeof avatarRequestSchema>;
@@ -652,6 +657,8 @@ async function publicAvatarRequest(
     missingExpressions: EXPRESSION_KEYS.filter((key) => !uploaded.includes(key)),
     createdAt: row.createdAt.toISOString(),
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+    dispatchedAt: row.dispatchedAt ? row.dispatchedAt.toISOString() : null,
+    acknowledgedAt: row.acknowledgedAt ? row.acknowledgedAt.toISOString() : null,
   };
 }
 
@@ -910,6 +917,21 @@ async function dispatchAvatarRequests(
     const result = await ctx.agent.spawnTask(task, {
       dedupeKey: `message-board-avatar-request-${requests.map((r) => r.id).join("-")}`,
     });
+    if (result.ok) {
+      // Record delivery so the status line can tell "waiting for the
+      // partner to start" apart from "never reached them".
+      const db = ctx.db<typeof schema>();
+      await db
+        .update(schema.avatarRequests)
+        .set({ dispatchedAt: new Date(), updatedAt: new Date() })
+        .where(
+          inArray(
+            schema.avatarRequests.id,
+            requests.map((r) => r.id),
+          ),
+        );
+      ctx.invalidateQueries();
+    }
     return result.ok;
   } catch {
     return false;
@@ -947,30 +969,43 @@ async function refreshSetupState(ctx: Ctx, accountKey: string): Promise<void> {
 
 const okResponse = z.object({ ok: z.literal(true) });
 
-// When a new message looks important, notify everyone except its author,
-// once, with the message content. Importance is judged by the model at
-// posting time (conservatively — greetings and casual chat stay quiet).
-// Delivery goes through a background agent task: that task is itself the
-// notice to the owner's partner, and it relays one notice to the owner in
-// the main chat and/or one message to each other pair's partner Muse
-// (for the partner and/or their person). Members are whoever has a
-// profile — a shared user who has never appeared has no profile yet and
-// cannot be notified until their first visit creates one. The notified_at
-// claim plus the task dedupe key keep it to a single notification per
-// message, and any failure here never fails the post itself.
-async function notifyIfImportant(
+// How long a dispatched partner reaction shows as typing before it is
+// assumed lost. The partner refreshes it when they actually begin
+// (setPartnerActivity), so this only bounds a relay that never lands.
+const PARTNER_ACTIVITY_TTL_MS = 5 * 60 * 1000;
+
+// Triage one new human message and dispatch whatever it needs, in a
+// single background task for the owner's partner:
+// - partner reactions: a partner who was named in the body, or whom
+//   the triage judged the question/request to be for, is woken to
+//   react on the board. The owner's partner reacts herself; other
+//   pairs' partners get the assignment relayed by her. A typing row
+//   (partner_activities) is recorded at dispatch so the wait shows
+//   above the composer from the start.
+// - the important-message notice: everyone except the author, once,
+//   with the content, as before.
+// Casual chat dispatches nothing. Members are whoever has a profile —
+// a shared user who has never appeared has no profile yet and cannot
+// be notified or woken until their first visit creates one. The
+// notified_at / reaction_dispatched_at claims plus the task dedupe
+// key keep it to a single dispatch per message, and any failure here
+// never fails the post itself. Partner posts never come through here,
+// so partners cannot wake each other in a loop.
+async function triageAndDispatch(
   ctx: Ctx,
   message: { id: number; body: string; authorKey: string; authorLabel: string },
-): Promise<boolean> {
+): Promise<{ notified: boolean; reacting: string[] }> {
+  const none = { notified: false, reacting: [] as string[] };
   const profiles = await loadProfiles(ctx);
   const ownerProfile = profiles.find((p) => p.accountKey === "owner");
   const ownerName = ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel;
   const ownerPartnerName = ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel;
+  const authorProfile = profiles.find((p) => p.accountKey === message.authorKey) ?? null;
 
-  // Recipients per pair: the person unless they wrote it, the partner
-  // unless they wrote it or their speaking is switched off (a muted
-  // partner still relays the notice to their person, but is not a
-  // recipient in their own right).
+  // Notice recipients per pair: the person unless they wrote it, the
+  // partner unless they wrote it or their speaking is switched off (a
+  // muted partner still relays the notice to their person, but is not
+  // a recipient in their own right).
   interface PairNotice {
     profile: ProfileData;
     toPerson: boolean;
@@ -988,74 +1023,155 @@ async function notifyIfImportant(
     ...(pair.toPerson ? [pair.profile.displayName] : []),
     ...(pair.toPartner ? [pair.profile.partnerName] : []),
   ]);
-  if (recipientNames.length === 0) return false;
+
+  // Reaction candidates: every partner who may speak. A partner named
+  // in the body is woken deterministically, even if triage fails; the
+  // triage adds partners a question/request is for.
+  const candidates = profiles.filter((p) => p.partnerCanSpeak);
+  const reactingByKey = new Map<string, ProfileData>();
+  for (const profile of candidates) {
+    if (profile.partnerName.length >= 2 && message.body.includes(profile.partnerName)) {
+      reactingByKey.set(profile.accountKey, profile);
+    }
+  }
 
   let important = false;
   try {
     const verdict = await ctx.inference.complete(
-      importantMessageJudgmentPrompt({
+      messageTriagePrompt({
         authorLabel: message.authorLabel,
+        authorPartnerName: authorProfile?.partnerName ?? null,
         body: message.body,
+        candidates: candidates.map((p) => ({
+          partnerName: p.partnerName,
+          personName: p.displayName,
+          isAuthorPartner: p.accountKey === message.authorKey,
+        })),
       }),
       {
         schema: z.object({
           important: z.boolean(),
+          reactPartnerNames: z.array(z.string().max(40)).max(16),
           reason: z.string().max(200),
         }),
         timeout_secs: 15,
       },
     );
     important = verdict.important;
+    for (const name of verdict.reactPartnerNames) {
+      const profile = candidates.find((p) => p.partnerName === name);
+      if (profile) reactingByKey.set(profile.accountKey, profile);
+    }
   } catch {
-    return false;
+    // Triage unavailable: named partners still react; no notice is sent
+    // on a guess.
   }
-  if (!important) return false;
+  const reacting = [...reactingByKey.values()];
+  const notify = important && recipientNames.length > 0;
+  if (!notify && reacting.length === 0) return none;
 
   const db = ctx.db<typeof schema>();
-  // Claim the one notification before dispatching, so retries or a second
-  // caller can never notify the same message twice.
+  // Claim the one dispatch before sending, so retries or a second
+  // caller can never wake or notify twice for the same message.
   const claimed = await db
     .update(schema.messages)
-    .set({ notifiedAt: new Date() })
-    .where(and(eq(schema.messages.id, message.id), isNull(schema.messages.notifiedAt)))
+    .set({
+      ...(notify ? { notifiedAt: new Date() } : {}),
+      ...(reacting.length > 0 ? { reactionDispatchedAt: new Date() } : {}),
+    })
+    .where(
+      and(
+        eq(schema.messages.id, message.id),
+        isNull(schema.messages.reactionDispatchedAt),
+        isNull(schema.messages.notifiedAt),
+      ),
+    )
     .returning();
-  if (claimed.length === 0) return false;
+  if (claimed.length === 0) return none;
 
-  const task = importantMessageNotificationTask({
+  // Typing rows first, so the wait is visible even while the task is
+  // still starting or being relayed.
+  if (reacting.length > 0) {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
+    for (const profile of reacting) {
+      await db
+        .insert(schema.partnerActivities)
+        .values({ accountKey: profile.accountKey, messageId: message.id, expiresAt })
+        .onConflictDoUpdate({
+          target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
+          set: { updatedAt: now, expiresAt },
+        });
+    }
+    ctx.invalidateQueries();
+  }
+
+  const task = messageDispatchTask({
     ownerName,
     ownerPartnerName,
     authorLabel: message.authorLabel,
-    recipientNames,
     body: message.body,
-    pairs: pairs.map((pair) => ({
-      isOwner: pair.profile.accountKey === "owner",
-      displayName: pair.profile.displayName,
-      systemName: pair.profile.systemName,
-      partnerName: pair.profile.partnerName,
-      toPerson: pair.toPerson,
-      toPartner: pair.toPartner,
+    messageId: message.id,
+    reactions: reacting.map((profile) => ({
+      isOwner: profile.accountKey === "owner",
+      displayName: profile.displayName,
+      systemName: profile.systemName,
+      partnerName: profile.partnerName,
     })),
+    notice: notify
+      ? {
+          recipientNames,
+          pairs: pairs.map((pair) => ({
+            isOwner: pair.profile.accountKey === "owner",
+            displayName: pair.profile.displayName,
+            systemName: pair.profile.systemName,
+            partnerName: pair.profile.partnerName,
+            toPerson: pair.toPerson,
+            toPartner: pair.toPartner,
+          })),
+        }
+      : null,
   });
 
+  const dispatched = {
+    notified: notify,
+    reacting: reacting.map((p) => p.partnerName),
+  };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const result = await ctx.agent.spawnTask(task, {
-        dedupeKey: `message-board-important-message-${message.id}`,
+        dedupeKey: `message-board-message-dispatch-${message.id}`,
       });
-      if (result.ok) return true;
+      if (result.ok) return dispatched;
       // Explicitly not accepted: one retry is safe. If that also fails,
-      // release the claim so the record stays honest (nothing was sent).
+      // release the claims and typing rows so the record stays honest
+      // (nothing was sent, nobody is typing).
     } catch {
-      // Unknown whether the task was accepted; keep the claim so the
-      // household is never notified twice for the same message.
-      return true;
+      // Unknown whether the task was accepted; keep the claims so the
+      // household is never woken or notified twice for the same message.
+      return dispatched;
     }
   }
   await db
     .update(schema.messages)
-    .set({ notifiedAt: null })
+    .set({ notifiedAt: null, reactionDispatchedAt: null })
     .where(eq(schema.messages.id, message.id));
-  return false;
+  if (reacting.length > 0) {
+    await db
+      .delete(schema.partnerActivities)
+      .where(eq(schema.partnerActivities.messageId, message.id));
+    ctx.invalidateQueries();
+  }
+  return none;
+}
+
+// Clear a partner's typing rows: they posted, reacted, or declined, so
+// the line above the composer should go away at once.
+async function clearPartnerActivities(ctx: Ctx, accountKey: string): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  await db
+    .delete(schema.partnerActivities)
+    .where(eq(schema.partnerActivities.accountKey, accountKey));
 }
 
 // --- Stickers -------------------------------------------------------------
@@ -1435,9 +1551,21 @@ async function requestAvatarFor(
     requestedByKey: me.key,
     requestedByLabel: me.label,
   });
-  const dispatched = me.isAgent
-    ? false
-    : await dispatchAvatarRequests(ctx, profile, [request], me.label);
+  let dispatched = false;
+  if (me.isAgent) {
+    // Self-assignment: the partner is right here, so the request is
+    // delivered and acknowledged at once (the format is in the
+    // response); dispatched stays false, as no relay was sent.
+    const db = ctx.db<typeof schema>();
+    const now = new Date();
+    await db
+      .update(schema.avatarRequests)
+      .set({ dispatchedAt: now, acknowledgedAt: now, updatedAt: now })
+      .where(eq(schema.avatarRequests.id, request.id));
+    ctx.invalidateQueries();
+  } else {
+    dispatched = await dispatchAvatarRequests(ctx, profile, [request], me.label);
+  }
   return { profile, request, dispatched };
 }
 
@@ -1462,6 +1590,16 @@ export const Actions = {
         profile: profileSchema.nullable(),
       }),
       members: z.array(profileSchema),
+      // Partners currently reacting to a message (the typing line
+      // above the composer). Expired rows are not returned.
+      activities: z.array(
+        z.object({
+          accountKey: z.string(),
+          partnerName: z.string(),
+          messageId: z.number(),
+          expiresAt: z.string(),
+        }),
+      ),
       messages: z.array(
         z.object({
           id: z.number(),
@@ -1518,6 +1656,7 @@ export const Actions = {
             profile: null,
           },
           members: [],
+          activities: [],
           messages: [],
         };
       }
@@ -1597,6 +1736,24 @@ export const Actions = {
         ctx,
         memberProfiles.map((profile) => profile.accountKey),
       );
+      const activityRows = await db
+        .select()
+        .from(schema.partnerActivities)
+        .where(gt(schema.partnerActivities.expiresAt, new Date()))
+        .orderBy(asc(schema.partnerActivities.id));
+      const activities = activityRows.flatMap((row) => {
+        const profile = memberProfiles.find((p) => p.accountKey === row.accountKey);
+        return profile
+          ? [
+              {
+                accountKey: row.accountKey,
+                partnerName: profile.partnerName,
+                messageId: row.messageId,
+                expiresAt: row.expiresAt.toISOString(),
+              },
+            ]
+          : [];
+      });
       const [members, messages, myAvatar, myProfile] = await Promise.all([
         Promise.all(memberProfiles.map((profile) => publicProfile(ctx, profile))),
         Promise.all(
@@ -1642,6 +1799,7 @@ export const Actions = {
           profile: myProfile,
         },
         members,
+        activities,
         messages,
       };
     },
@@ -1653,7 +1811,12 @@ export const Actions = {
       body: z.string().trim().min(1, encodeMessage("validation.message_required")).max(500),
       expression: expressionSchema.default("normal"),
     }),
-    response: z.object({ id: z.number(), notified: z.boolean() }),
+    response: z.object({
+      id: z.number(),
+      notified: z.boolean(),
+      // Partners woken to react to this message, by name.
+      reacting: z.array(z.string()),
+    }),
     async handler(ctx, args) {
       const me = await requireWrite(ctx);
       const db = ctx.db<typeof schema>();
@@ -1672,16 +1835,24 @@ export const Actions = {
         })
         .returning();
       if (!inserted) throw messageError("error.message_post_failed");
-      // Show the message on open boards right away; the importance check
-      // and possible notification happen after, without delaying the post.
+      // Show the message on open boards right away; triage (partner
+      // reactions, important-message notice) happens after, without
+      // delaying the post.
       ctx.invalidateQueries();
-      const notified = await notifyIfImportant(ctx, {
+      if (me.isAgent) {
+        // A partner posting is the reaction itself: clear their typing
+        // line, and never wake other partners from a partner post.
+        if (me.accountKey) await clearPartnerActivities(ctx, me.accountKey);
+        ctx.invalidateQueries();
+        return { id: inserted.id, notified: false, reacting: [] };
+      }
+      const { notified, reacting } = await triageAndDispatch(ctx, {
         id: inserted.id,
         body: inserted.body,
         authorKey: inserted.authorKey,
         authorLabel: inserted.authorLabel,
       });
-      return { id: inserted.id, notified };
+      return { id: inserted.id, notified, reacting };
     },
   }),
 
@@ -1761,6 +1932,10 @@ export const Actions = {
         reactorKey: me.key,
         reactorLabel: me.label,
       });
+      // A partner reacting is the reaction itself: clear their typing line.
+      if (me.isAgent && me.accountKey) {
+        await clearPartnerActivities(ctx, me.accountKey);
+      }
       ctx.invalidateQueries();
       return { active: true };
     },
@@ -2393,7 +2568,10 @@ export const Actions = {
         if (!complete) {
           await db
             .update(schema.avatarRequests)
-            .set({ updatedAt: new Date() })
+            .set({
+              updatedAt: new Date(),
+              acknowledgedAt: request.acknowledgedAt ?? new Date(),
+            })
             .where(eq(schema.avatarRequests.id, request.id));
           ctx.invalidateQueries();
           return {
@@ -2565,6 +2743,26 @@ export const Actions = {
       const me = await requireProfileManager(ctx);
       if (!me.accountKey) throw messageError("error.profile_not_found");
       const pending = await loadPendingAvatarRequests(ctx, me.accountKey);
+      if (me.isAgent && pending.length > 0) {
+        // The partner picking up the assignment is the acknowledgement
+        // that switches the status line to 生成中.
+        const db = ctx.db<typeof schema>();
+        const now = new Date();
+        await db
+          .update(schema.avatarRequests)
+          .set({ acknowledgedAt: now, updatedAt: now })
+          .where(
+            and(
+              inArray(
+                schema.avatarRequests.id,
+                pending.map((row) => row.id),
+              ),
+              isNull(schema.avatarRequests.acknowledgedAt),
+            ),
+          );
+        ctx.invalidateQueries();
+        for (const row of pending) row.acknowledgedAt ??= now;
+      }
       return {
         requests: await Promise.all(pending.map((row) => publicAvatarRequest(ctx, row))),
         format: avatarFormatSpec(),
@@ -2702,6 +2900,47 @@ export const Actions = {
       const updated = await loadProfile(ctx, profile.accountKey);
       if (!updated) throw messageError("error.avatar_reset_failed");
       return { profile: await publicProfile(ctx, updated) };
+    },
+  }),
+  setPartnerActivity: defineAction({
+    description: actionDescriptions.setPartnerActivity,
+    request: z.object({
+      state: z.enum(["typing", "done"]),
+      messageId: z.number().int().positive().optional(),
+    }),
+    response: okResponse,
+    async handler(ctx, args) {
+      const me = await requireWrite(ctx);
+      if (!me.isAgent || !me.accountKey) {
+        throw messageError("error.partner_activity_self_only");
+      }
+      const db = ctx.db<typeof schema>();
+      if (args.state === "done") {
+        if (args.messageId !== undefined) {
+          await db
+            .delete(schema.partnerActivities)
+            .where(
+              and(
+                eq(schema.partnerActivities.accountKey, me.accountKey),
+                eq(schema.partnerActivities.messageId, args.messageId),
+              ),
+            );
+        } else {
+          await clearPartnerActivities(ctx, me.accountKey);
+        }
+      } else if (args.messageId !== undefined) {
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + PARTNER_ACTIVITY_TTL_MS);
+        await db
+          .insert(schema.partnerActivities)
+          .values({ accountKey: me.accountKey, messageId: args.messageId, expiresAt })
+          .onConflictDoUpdate({
+            target: [schema.partnerActivities.accountKey, schema.partnerActivities.messageId],
+            set: { updatedAt: now, expiresAt },
+          });
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
     },
   }),
 } satisfies ActionsModule;

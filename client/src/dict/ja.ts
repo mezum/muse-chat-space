@@ -116,6 +116,14 @@ export const jaDict = {
     writeFirst: "メッセージを書いてから送ってください。",
     importantNotified:
       "重要なメッセージとして、発言者以外の皆に内容と一緒に通知しました。",
+    typing: (name: string) => `${name}が入力中…`,
+    reactionRequested: (names: string) => `${names}に反応をお願いしました`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner}が${target}のアイコンを生成中: ${done}/${total}（依頼から${minutes}分）`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner}へ${target}のアイコン生成を依頼済み・開始待ち（依頼から${minutes}分）`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `${partner}へ${target}のアイコン生成を依頼中・まだ届いていません（依頼から${minutes}分）`,
     stickerPostedWithCategories: (categories: string) =>
       `ステッカーを貼りました。カテゴリ: ${categories}`,
     stickerPostedOther:
@@ -358,6 +366,7 @@ export const jaDict = {
     "error.other_avatar_request_cancel_forbidden": () => "ほかの人のアイコン依頼は取り消せません。",
     "error.avatar_request_cancel_failed": () => "依頼を取り消せませんでした。",
     "error.avatar_reset_failed": () => "アイコンを戻せませんでした。",
+    "error.partner_activity_self_only": () => "相方の入力中表示は、相方本人だけが変更できます。",
     "validation.category_name_required": () => "カテゴリ名を書いてください。",
     "validation.message_required": () => "メッセージを書いてください。",
     "validation.name_required": () => "名前を書いてください。",

@@ -118,6 +118,14 @@ export const deDict: Dict = {
     writeFirst: "Schreib erst eine Nachricht und sende sie dann.",
     importantNotified:
       "Als wichtige Nachricht wurden alle außer dem Absender mit dem Inhalt benachrichtigt.",
+    typing: (name: string) => `${name} schreibt…`,
+    reactionRequested: (names: string) => `${names} wurde um eine Reaktion gebeten`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} erstellt das Symbol von ${target}: ${done}/${total} (${minutes} Min. seit der Anfrage)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} hat die Symbolanfrage für ${target} — wartet auf den Start (${minutes} Min.)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `Die Symbolanfrage für ${target} hat ${partner} noch nicht erreicht (${minutes} Min.)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker angeklebt. Kategorien: ${categories}`,
     stickerPostedOther:
@@ -360,6 +368,7 @@ export const deDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "Die Symbol-Anfrage einer anderen Person kannst du nicht abbrechen.",
     "error.avatar_request_cancel_failed": () => "Die Anfrage konnte nicht abgebrochen werden.",
     "error.avatar_reset_failed": () => "Das Symbol konnte nicht zurückgesetzt werden.",
+    "error.partner_activity_self_only": () => "Nur der Partner selbst kann seine Schreibanzeige ändern.",
     "validation.category_name_required": () => "Schreib bitte einen Kategorienamen.",
     "validation.message_required": () => "Schreib bitte eine Nachricht.",
     "validation.name_required": () => "Schreib bitte einen Namen.",

@@ -123,6 +123,14 @@ export const esDict: Dict = {
     writeFirst: "Escribe un mensaje antes de enviarlo.",
     importantNotified:
       "Se marcó como importante, así que se avisó a todos menos a quien lo escribió, junto con el contenido.",
+    typing: (name: string) => `${name} está escribiendo…`,
+    reactionRequested: (names: string) => `Se pidió a ${names} que reaccione`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} está generando el icono de ${target}: ${done}/${total} (${minutes} min desde la solicitud)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} recibió la solicitud del icono de ${target}; esperando a que empiece (${minutes} min)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `La solicitud del icono de ${target} aún no llegó a ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Pegatina puesta. Categorías: ${categories}`,
     stickerPostedOther:
@@ -365,6 +373,7 @@ export const esDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "No puedes cancelar el pedido de icono de otra persona.",
     "error.avatar_request_cancel_failed": () => "No se pudo cancelar el pedido.",
     "error.avatar_reset_failed": () => "No se pudo restaurar el icono.",
+    "error.partner_activity_self_only": () => "Solo el propio compañero puede cambiar su indicador de escritura.",
     "validation.category_name_required": () => "Escribe un nombre de categoría, por favor.",
     "validation.message_required": () => "Escribe un mensaje, por favor.",
     "validation.name_required": () => "Escribe un nombre, por favor.",

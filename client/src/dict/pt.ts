@@ -102,6 +102,14 @@ export const ptDict: Dict = {
     writeFirst: "Escreva uma mensagem antes de enviar.",
     importantNotified:
       "Foi notificado como mensagem importante, com o conteúdo, para todos menos quem escreveu.",
+    typing: (name: string) => `${name} está digitando…`,
+    reactionRequested: (names: string) => `Foi pedido a ${names} que reaja`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} está gerando o ícone de ${target}: ${done}/${total} (${minutes} min desde o pedido)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} recebeu o pedido do ícone de ${target}; aguardando o início (${minutes} min)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `O pedido do ícone de ${target} ainda não chegou a ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Figurinha publicada. Categorias: ${categories}`,
     stickerPostedOther:
@@ -336,6 +344,7 @@ export const ptDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "Você não pode cancelar a solicitação de ícone de outra pessoa.",
     "error.avatar_request_cancel_failed": () => "Não foi possível cancelar a solicitação.",
     "error.avatar_reset_failed": () => "Não foi possível restaurar o ícone.",
+    "error.partner_activity_self_only": () => "Somente o próprio parceiro pode alterar seu indicador de digitação.",
     "validation.category_name_required": () => "Escreva um nome de categoria.",
     "validation.message_required": () => "Escreva uma mensagem.",
     "validation.name_required": () => "Escreva um nome.",

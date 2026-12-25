@@ -118,6 +118,14 @@ export const frDict: Dict = {
     writeFirst: "Écris d'abord ton message, puis envoie-le.",
     importantNotified:
       "Message important : tout le monde sauf l'auteur a été prévenu, avec son contenu.",
+    typing: (name: string) => `${name} est en train d'écrire…`,
+    reactionRequested: (names: string) => `Réaction demandée à ${names}`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} génère l'icône de ${target} : ${done}/${total} (${minutes} min depuis la demande)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} a reçu la demande d'icône de ${target} — en attente de démarrage (${minutes} min)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `La demande d'icône de ${target} n'est pas encore parvenue à ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Autocollant collé. Catégories : ${categories}`,
     stickerPostedOther:
@@ -360,6 +368,7 @@ export const frDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "Tu ne peux pas annuler la demande d'icône de quelqu'un d'autre.",
     "error.avatar_request_cancel_failed": () => "La demande n'a pas pu être annulée.",
     "error.avatar_reset_failed": () => "L'icône n'a pas pu être restaurée.",
+    "error.partner_activity_self_only": () => "Seul le partenaire lui-même peut changer son indicateur de saisie.",
     "validation.category_name_required": () => "Écris un nom de catégorie.",
     "validation.message_required": () => "Écris un message.",
     "validation.name_required": () => "Écris un nom.",

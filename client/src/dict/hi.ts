@@ -111,6 +111,14 @@ export const hiDict: Dict = {
     writeFirst: "पहले संदेश लिखकर भेजें।",
     importantNotified:
       "इसे ज़रूरी संदेश मानकर, लिखने वाले को छोड़कर सबको संदेश सहित सूचना भेज दी गई है।",
+    typing: (name: string) => `${name} लिख रहे हैं…`,
+    reactionRequested: (names: string) => `${names} से प्रतिक्रिया देने को कहा गया`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} ${target} का आइकन बना रहे हैं: ${done}/${total} (अनुरोध के ${minutes} मिनट बाद)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} को ${target} के आइकन का अनुरोध मिला है; शुरू होने की प्रतीक्षा (${minutes} मिनट)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `${target} के आइकन का अनुरोध अभी ${partner} तक नहीं पहुँचा (${minutes} मिनट)`,
     stickerPostedWithCategories: (categories: string) =>
       `स्टिकर लगा दिया गया है। श्रेणी: ${categories}`,
     stickerPostedOther:
@@ -353,6 +361,7 @@ export const hiDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "किसी और के आइकन का अनुरोध रद्द नहीं किया जा सकता।",
     "error.avatar_request_cancel_failed": () => "अनुरोध रद्द नहीं हो सका।",
     "error.avatar_reset_failed": () => "आइकन पहले जैसा नहीं किया जा सका।",
+    "error.partner_activity_self_only": () => "टाइपिंग संकेत केवल साथी स्वयं बदल सकते हैं।",
     "validation.category_name_required": () => "कृपया श्रेणी का नाम लिखें।",
     "validation.message_required": () => "कृपया संदेश लिखें।",
     "validation.name_required": () => "कृपया नाम लिखें।",

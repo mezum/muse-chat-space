@@ -139,7 +139,9 @@ function iconStatus(
 ): string {
   if (request?.status === "pending") {
     const staged = request.uploadedExpressions.length;
-    if (staged === 0) return dict.iconStatus.requested;
+    // Acknowledged but nothing uploaded yet is already generating;
+    // only an unacknowledged request is still just 依頼中.
+    if (staged === 0 && !request.acknowledgedAt) return dict.iconStatus.requested;
     if (staged >= EXPRESSIONS.length) return dict.iconStatus.replacing;
     return dict.iconStatus.generating(staged, EXPRESSIONS.length);
   }

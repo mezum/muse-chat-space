@@ -110,6 +110,14 @@ export const koDict: Dict = {
     writeFirst: "메시지를 쓴 뒤에 보내 주세요.",
     importantNotified:
       "중요한 메시지로, 발언자 이외의 모두에게 내용과 함께 알렸어요.",
+    typing: (name: string) => `${name}님이 입력 중…`,
+    reactionRequested: (names: string) => `${names}님에게 반응을 부탁했어요`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner}님이 ${target}님의 아이콘을 생성 중: ${done}/${total} (요청 후 ${minutes}분)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner}님에게 ${target}님의 아이콘 생성을 요청했어요 · 시작 대기 중 (요청 후 ${minutes}분)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `${target}님의 아이콘 생성 요청이 아직 ${partner}님에게 닿지 않았어요 (요청 후 ${minutes}분)`,
     stickerPostedWithCategories: (categories: string) =>
       `스티커를 붙였어요. 카테고리: ${categories}`,
     stickerPostedOther:
@@ -352,6 +360,7 @@ export const koDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "다른 사람의 아이콘 요청은 취소할 수 없어요.",
     "error.avatar_request_cancel_failed": () => "요청을 취소하지 못했어요.",
     "error.avatar_reset_failed": () => "아이콘을 되돌리지 못했어요.",
+    "error.partner_activity_self_only": () => "입력 중 표시는 파트너 본인만 바꿀 수 있어요.",
     "validation.category_name_required": () => "카테고리 이름을 써 주세요.",
     "validation.message_required": () => "메시지를 써 주세요.",
     "validation.name_required": () => "이름을 써 주세요.",

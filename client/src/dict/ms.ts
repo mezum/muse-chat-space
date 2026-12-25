@@ -111,6 +111,14 @@ export const msDict: Dict = {
     writeFirst: "Tulis mesej dahulu sebelum menghantar ya.",
     importantNotified:
       "Sebagai mesej penting, semua orang selain penulis telah dimaklumkan bersama kandungannya.",
+    typing: (name: string) => `${name} sedang menaip…`,
+    reactionRequested: (names: string) => `Telah meminta ${names} memberi reaksi`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner} sedang menjana ikon ${target}: ${done}/${total} (${minutes} minit sejak permintaan)`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `${partner} telah menerima permintaan ikon ${target}; menunggu untuk bermula (${minutes} minit)`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `Permintaan ikon ${target} belum sampai kepada ${partner} (${minutes} minit)`,
     stickerPostedWithCategories: (categories: string) =>
       `Pelekat sudah ditampal. Kategori: ${categories}`,
     stickerPostedOther:
@@ -353,6 +361,7 @@ export const msDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "Permintaan ikon orang lain tidak boleh dibatalkan.",
     "error.avatar_request_cancel_failed": () => "Permintaan tidak dapat dibatalkan.",
     "error.avatar_reset_failed": () => "Ikon tidak dapat dikembalikan.",
+    "error.partner_activity_self_only": () => "Hanya pasangan itu sendiri boleh menukar penunjuk menaipnya.",
     "validation.category_name_required": () => "Tulis nama kategori ya.",
     "validation.message_required": () => "Tulis mesej ya.",
     "validation.name_required": () => "Tulis nama ya.",

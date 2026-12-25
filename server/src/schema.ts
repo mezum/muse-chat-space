@@ -37,6 +37,13 @@ export const messages = sqliteTable(
     // household members. Claimed before the notification is dispatched so a
     // message is never notified twice.
     notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
+    // Set when a partner-reaction request for this message has been
+    // dispatched (a partner was named, or the message is a question or
+    // request a partner should answer). Claimed before dispatching, like
+    // notifiedAt, so a message never wakes the partners twice.
+    reactionDispatchedAt: integer("reaction_dispatched_at", {
+      mode: "timestamp_ms",
+    }),
     // No separate "done" flag: the per-person 見たよ (seen) reaction doubles
     // as the handled/acknowledged mark, labelled 完了 on one's own message.
     // Who contributed this note, resolved from the verified viewer in the
@@ -286,6 +293,13 @@ export const avatarRequests = sqliteTable(
     note: text("note"),
     requestedByKey: text("requested_by_key").notNull(),
     requestedByLabel: text("requested_by_label").notNull(),
+    // When the assignment task was accepted for delivery to the partner
+    // (null while it has not reached them — re-requesting resends it),
+    // and when the partner first acknowledged it (listMyAvatarRequests
+    // or the first staged upload), which is what separates "waiting to
+    // start" from "generating, nothing uploaded yet" in the status line.
+    dispatchedAt: integer("dispatched_at", { mode: "timestamp_ms" }),
+    acknowledgedAt: integer("acknowledged_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .$defaultFn(() => new Date()),
@@ -330,5 +344,32 @@ export const avatarRequestImages = sqliteTable(
   },
   (table) => [
     uniqueIndex("avatar_request_images_unique").on(table.requestId, table.expression),
+  ],
+);
+
+// A partner Muse who has been asked to react to a message (named, or a
+// question/request for them) and has not finished yet. The row is what
+// the "入力中" (typing) line above the composer shows; it is created at
+// dispatch time so the wait is visible from the start, refreshed by the
+// partner when they actually begin, and removed when they post, react,
+// or decline — or when it expires, so a lost relay never leaves a
+// permanent typing indicator.
+export const partnerActivities = sqliteTable(
+  "partner_activities",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountKey: text("account_key").notNull(),
+    messageId: integer("message_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("partner_activities_unique").on(table.accountKey, table.messageId),
+    index("partner_activities_expires").on(table.expiresAt),
   ],
 );

@@ -110,6 +110,14 @@ export const zhDict: Dict = {
     writeFirst: "请先写好消息再发送。",
     importantNotified:
       "已作为重要消息，连同内容一起通知了发言者以外的所有人。",
+    typing: (name: string) => `${name}正在输入…`,
+    reactionRequested: (names: string) => `已请${names}做出反应`,
+    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
+      `${partner}正在生成${target}的头像：${done}/${total}（请求后${minutes}分钟）`,
+    iconWaitingStart: (partner: string, target: string, minutes: number) =>
+      `已请${partner}生成${target}的头像，等待开始（请求后${minutes}分钟）`,
+    iconUndelivered: (partner: string, target: string, minutes: number) =>
+      `生成${target}头像的请求尚未送达${partner}（请求后${minutes}分钟）`,
     stickerPostedWithCategories: (categories: string) =>
       `已贴上贴纸。分类：${categories}`,
     stickerPostedOther:
@@ -352,6 +360,7 @@ export const zhDict: Dict = {
     "error.other_avatar_request_cancel_forbidden": () => "不能取消其他人的头像请求。",
     "error.avatar_request_cancel_failed": () => "没能取消请求。",
     "error.avatar_reset_failed": () => "没能恢复头像。",
+    "error.partner_activity_self_only": () => "只有伙伴本人才能更改自己的输入状态。",
     "validation.category_name_required": () => "请填写分类名。",
     "validation.message_required": () => "请填写消息。",
     "validation.name_required": () => "请填写名字。",
