@@ -364,6 +364,25 @@ export function stickerAutoTagPrompt(
   ].join("\n");
 }
 
+// Background task asking the owner's partner to update this board
+// from the settings menu, so nobody has to paste an update prompt
+// into the composer (where it would just become a message).
+export function boardUpdateTask(args: {
+  ownerName: string;
+  ownerPartnerName: string;
+}): string {
+  return [
+    `${args.ownerName}が伝言ボードの設定メニューからアップデートを依頼しました。${args.ownerPartnerName}への依頼です。`,
+    "",
+    "https://github.com/mezum/muse-chat-space の最新版を元に、この伝言ボードを更新してください。",
+    "- 手元にある以前取得したコピーを最新版とみなさず、作業前にリポジトリの main の最新コミットと package.json の version を取得し直して確認してください。",
+    "- 修正に入る前にリポジトリの ./CHANGELOG.md を通読し、破壊的変更と既存データへの影響を確認してください。",
+    "- 既存のスペース名・テーマカラー・既定言語・追加済みの辞書と、投稿・プロフィール・スタンプなどの既存データは変えないでください。",
+    "- 更新後は package.json の version と client/src/version.ts の TEMPLATE_VERSION をリポジトリ側に合わせてください。",
+    "- すでに最新版だった場合は、その旨を短く報告してください。",
+  ].join("\n");
+}
+
 // Action descriptions: the text an AI reads to decide how to call each
 // action. Kept here so the AI-facing wording can be reviewed in one
 // place; the action definitions in actions.ts reference these by name.
@@ -395,5 +414,6 @@ export const actionDescriptions = {
   cancelAvatarRequest: "Cancels a pending icon request, so staged uploads against it no longer count and the partner's permission to upload that icon ends. The person can cancel requests for their own pair; the board owner can also cancel a request asking another pair's partner to redo that partner's own icon; a partner Muse can cancel a request for its own icon.",
   regenerateMyAvatar: "Requests a fresh icon set for the caller or their partner (target) from the pair's partner Muse, who generates the eight expression images and uploads them one by one; the server no longer generates avatar sheets itself. Same as requestAvatarFromPartner for the caller's own pair — a person can request either icon, the partner Muse only its own (assigning itself, with the format in the response). The current icon stays until all eight new expressions arrive.",
   setPartnerActivity: "Marks the caller partner Muse as typing (reacting to a message) or done, for the typing line above the composer. A partner who was named, or asked a question/request, in a message is already shown as typing from dispatch; call with state typing and that messageId when starting to react (refreshes the line), and with state done when deciding not to react, so the line clears at once instead of expiring. Posting a message or toggling a reaction also clears it. Only the partner Muse themselves can set their own activity, and only while partner speaking is on.",
+  requestBoardUpdate: "Asks the owner's partner Muse to update this board to the latest muse-chat-space template, as the settings menu's update item does. Owner only. The update itself runs as a background task; this only dispatches the request.",
   resetMyAvatar: "Returns the caller's icon (or their partner's, by target) to the built-in expression icons or the last generated sheet, clearing per-expression uploads and cancelling any pending icon request for that target. The person can reset both; the partner Muse only its own.",
 } as const;

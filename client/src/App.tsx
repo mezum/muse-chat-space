@@ -33,6 +33,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  RefreshCw,
   Send,
   Settings,
   Sticker as StickerIcon,
@@ -184,6 +185,8 @@ export function App() {
   const [settingsView, setSettingsView] = useState<"profile" | "members" | null>(null);
   // The settings menu's second level: the per-device language list.
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
+  // Settings-menu update item: first tap asks, second dispatches.
+  const [updateConfirm, setUpdateConfirm] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
   // The gear menu closes on an outside tap, Escape, or picking an item.
@@ -244,6 +247,12 @@ export function App() {
     },
     onError,
     onSettled: invalidate,
+  });
+
+  const requestUpdate = useMutation({
+    mutationFn: () => api.requestBoardUpdate({}),
+    onSuccess: () => setNotice(dict.board.updateRequested),
+    onError,
   });
 
   // Uploading a sticker posts it right away and then auto-tags it in the
@@ -581,6 +590,7 @@ export function App() {
                 onClick={() => {
                   setSettingsMenuOpen((v) => !v);
                   setLanguageMenuOpen(false);
+                  setUpdateConfirm(false);
                 }}
                 className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
                   settingsMenuOpen
@@ -673,6 +683,46 @@ export function App() {
                         </span>
                         <ChevronDown size={15} aria-hidden className="shrink-0 -rotate-90 text-[var(--dim)]" />
                       </button>
+                      {me?.isOwner &&
+                        (updateConfirm ? (
+                          <>
+                            <p className="px-3.5 pt-2 pb-1 text-xs font-bold text-[var(--dim)]">
+                              {dict.board.updateBoardConfirm}
+                            </p>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={requestUpdate.isPending}
+                              onClick={() => {
+                                setSettingsMenuOpen(false);
+                                setUpdateConfirm(false);
+                                requestUpdate.mutate();
+                              }}
+                              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-black text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
+                            >
+                              <RefreshCw size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                              {dict.board.updateBoard}
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => setUpdateConfirm(false)}
+                              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                            >
+                              {dict.common.cancel}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => setUpdateConfirm(true)}
+                            className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                          >
+                            <RefreshCw size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                            {dict.board.updateBoard}
+                          </button>
+                        ))}
                       <a
                         href={TEMPLATE_URL}
                         target="_blank"

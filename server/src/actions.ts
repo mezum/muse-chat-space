@@ -29,6 +29,7 @@ import {
   actionDescriptions,
   avatarFormatSpec,
   avatarRequestTask,
+  boardUpdateTask,
   messageDispatchTask,
   messageTriagePrompt,
   newMemberProfilePrompt,
@@ -3010,6 +3011,29 @@ export const Actions = {
       return { profile: await publicProfile(ctx, updated) };
     },
   }),
+  requestBoardUpdate: defineAction({
+    description: actionDescriptions.requestBoardUpdate,
+    request: z.object({}),
+    response: okResponse,
+    async handler(ctx) {
+      const me = await requireWrite(ctx);
+      if (!me.isOwner) throw messageError("error.update_owner_only");
+      const ownerProfile = await loadProfile(ctx, "owner");
+      const task = boardUpdateTask({
+        ownerName: ownerProfile?.displayName ?? serverDict.fallbackOwnerLabel,
+        ownerPartnerName:
+          ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel,
+      });
+      // One update request per hour at most: repeated menu taps
+      // collapse into the same background task.
+      const result = await ctx.agent.spawnTask(task, {
+        dedupeKey: `message-board-update-${Math.floor(Date.now() / 3_600_000)}`,
+      });
+      if (!result.ok) throw messageError("error.message_post_failed");
+      return { ok: true };
+    },
+  }),
+
   setPartnerActivity: defineAction({
     description: actionDescriptions.setPartnerActivity,
     request: z.object({
