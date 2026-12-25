@@ -1155,12 +1155,12 @@ const taskTokenSchema = z.string().min(1).max(200).optional();
 // (setPartnerActivity), so this only bounds a relay that never lands.
 const PARTNER_ACTIVITY_TTL_MS = 5 * 60 * 1000;
 
-// On top of the named/question/request conditions, the author's own
-// partner occasionally reacts to an ordinary message too, so the
-// board feels alive without waking a partner for every post. The
-// roll happens server-side after triage, so it costs no extra
-// inference; the woken partner may still decline.
-const PARTNER_RANDOM_REACTION_PROBABILITY = 0.1;
+// On top of the named/question/request conditions, one partner who
+// was not already woken occasionally chimes in on an ordinary
+// message too, so the board feels alive without waking a partner for
+// every post. The roll happens server-side after triage, so it costs
+// no extra inference; the invited partner may still decline.
+const PARTNER_RANDOM_REACTION_PROBABILITY = 0.2;
 
 // Triage one new human message and dispatch whatever it needs, in a
 // single background task for the owner's partner:
@@ -1172,9 +1172,9 @@ const PARTNER_RANDOM_REACTION_PROBABILITY = 0.1;
 //   above the composer from the start.
 // - the important-message notice: everyone except the author, once,
 //   with the content, as before.
-// Casual chat dispatches nothing, except the author's partner
-// reacting with PARTNER_RANDOM_REACTION_PROBABILITY. Members are
-// whoever has a profile —
+// Casual chat dispatches nothing, except one partner chiming in
+// with PARTNER_RANDOM_REACTION_PROBABILITY. Members are whoever has
+// a profile —
 // a shared user who has never appeared has no profile yet and cannot
 // be notified or woken until their first visit creates one. The
 // notified_at / reaction_dispatched_at claims plus the task dedupe
@@ -1258,18 +1258,17 @@ async function triageAndDispatch(
     // Triage unavailable: named partners still react; no notice is sent
     // on a guess.
   }
-  // Random reaction: only for a message nobody was woken for and
-  // that is not an important notice, and only the author's own
-  // partner — a bystander partner chiming in at random would be
-  // noise, and a question addressed to a specific human stays theirs.
-  if (
-    triageOk &&
-    !important &&
-    reactingByKey.size === 0 &&
-    authorProfile?.partnerCanSpeak &&
-    Math.random() < PARTNER_RANDOM_REACTION_PROBABILITY
-  ) {
-    reactingByKey.set(authorProfile.accountKey, authorProfile);
+  // Random chime-in: with the probability above, invite one partner
+  // who was not already woken for this message, chosen uniformly.
+  // The assignment says it is optional and never mentions the roll.
+  let casualAccountKey: string | null = null;
+  if (triageOk && Math.random() < PARTNER_RANDOM_REACTION_PROBABILITY) {
+    const pool = candidates.filter((p) => !reactingByKey.has(p.accountKey));
+    if (pool.length > 0) {
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      reactingByKey.set(picked.accountKey, picked);
+      casualAccountKey = picked.accountKey;
+    }
   }
   const reacting = [...reactingByKey.values()];
   const notify = important && recipientNames.length > 0;
@@ -1332,6 +1331,7 @@ async function triageAndDispatch(
       systemName: profile.systemName,
       partnerName: profile.partnerName,
       taskToken: reactionTokens.get(profile.accountKey) ?? "",
+      casual: profile.accountKey === casualAccountKey,
     })),
     notice: notify
       ? {

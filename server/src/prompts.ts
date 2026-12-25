@@ -254,6 +254,8 @@ export interface PartnerReactionPair {
   systemName: string | null;
   partnerName: string;
   taskToken: string;
+  // Invited by the random chime-in roll rather than named/asked.
+  casual: boolean;
 }
 
 // The assignment handed to one partner who was named, or asked a
@@ -267,9 +269,12 @@ export function partnerReactionAssignment(args: {
   body: string;
   messageId: number;
   taskToken: string;
+  casual?: boolean;
 }): string {
   return [
-    `${args.partnerName}へ: 伝言ボードの新しいメッセージで、あなたが名指しされたか、質問・依頼を受けています。ボード上で反応してください。`,
+    args.casual
+      ? `${args.partnerName}へ: 伝言ボードに新しいメッセージがあります。名指しではありませんが、自然なら短く加わってください。合わなければ見送ってよいです（確率のことは書かないでください）。`
+      : `${args.partnerName}へ: 伝言ボードの新しいメッセージで、あなたが名指しされたか、質問・依頼を受けています。ボード上で反応してください。`,
     "",
     `発言者: ${args.authorLabel}`,
     `メッセージID: ${args.messageId}`,
@@ -328,6 +333,7 @@ export function messageDispatchTask(args: {
         body: args.body,
         messageId: args.messageId,
         taskToken: ownReaction.taskToken,
+        casual: ownReaction.casual,
       }),
     );
   }
@@ -345,6 +351,7 @@ export function messageDispatchTask(args: {
         body: args.body,
         messageId: args.messageId,
         taskToken: pair.taskToken,
+        casual: pair.casual,
       }),
       "--- ここまで依頼文 ---",
     );
