@@ -654,7 +654,14 @@ export function App() {
     <div {...outsideTapHandlers} className="flex h-dvh flex-col bg-[var(--bg)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
 
-      <header className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-4 pb-2">
+      {/* Header and pinned strip stick to the top: on iOS the page
+          itself can scroll (viewport chrome / keyboard resizing),
+          which used to carry the header off-screen. The opaque
+          background keeps messages from showing through, and z-40
+          keeps it above the timeline and jump button but below the
+          settings/profile overlays. */}
+      <div className="sticky top-0 z-40 shrink-0 bg-[var(--bg)]">
+      <header className="mx-auto w-full max-w-3xl px-4 pt-4 pb-2">
         {/* Title and the two icon-only controls share one row: the title
             keeps the flexible width (truncating rather than pushing the
             buttons onto a second line) and the buttons stay pinned to
@@ -915,6 +922,7 @@ export function App() {
           </div>
         </div>
       )}
+      </div>
 
       <div className="relative flex min-h-0 flex-1 flex-col">
       <div
@@ -926,7 +934,7 @@ export function App() {
           setNearBottom(near);
           if (el.scrollTop < 200 && hasMoreOlder) void loadOlder();
         }}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <main aria-label={dict.board.messagesLabel} className="mx-auto w-full max-w-3xl px-4 pt-1 pb-4">
           {board.isPending && (
@@ -1028,7 +1036,7 @@ export function App() {
 
       <div
         ref={bottomRef}
-        className="shrink-0 border-t border-[var(--wall-dim)]/25 bg-[var(--bg)]"
+        className="sticky bottom-0 z-40 shrink-0 border-t border-[var(--wall-dim)]/25 bg-[var(--bg)]"
       >
         <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-safe">
           {notice && (
