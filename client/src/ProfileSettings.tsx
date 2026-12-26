@@ -626,18 +626,11 @@ export function ProfileSettings({
   );
   const [copyMessage, setCopyMessage] = useState("");
   // The "paste this in your main chat" guide for the periodic-check
-  // request text. Shown when partner replies are switched on, and —
-  // until dismissed on this device — when they are already on with a
-  // check frequency chosen, so the handoff is not missed. Dismissing
-  // it (or copying the text) keeps it from nagging on every open;
-  // switching partner replies off and on again brings it back.
-  const pasteGuideKey = `message-board:partner-check-guide:${profile.accountKey}`;
-  const [showPasteGuide, setShowPasteGuide] = useState(
-    () =>
-      profile.partnerCanSpeak &&
-      profile.partnerCheckFrequency !== "none" &&
-      window.localStorage.getItem(pasteGuideKey) !== "dismissed",
-  );
+  // request text is shown every time partner replies are on with a
+  // check frequency chosen. It is deliberately not dismissible:
+  // switching partner replies on is the moment the handoff to the
+  // partner's own schedule needs to happen, and hiding the prompt
+  // after one copy made it easy to miss on the next switch-on.
   const requestTextRef = useRef<HTMLTextAreaElement>(null);
   const [requesting, setRequesting] = useState<string | null>(null);
   const [localMessage, setLocalMessage] = useState("");
@@ -836,7 +829,6 @@ export function ProfileSettings({
     if (frequency === partnerCheckFrequency) return;
     setPartnerCheckFrequency(frequency);
     setCopyMessage("");
-    if (frequency === "none") setShowPasteGuide(false);
     saveFrequency.mutate(frequency);
   };
   const boardName = document.title || dict.board.title;
@@ -848,15 +840,10 @@ export function ProfileSettings({
     partnerCheckFrequency === "none"
       ? dict.profile.partnerCheckStopText(boardName)
       : dict.profile.partnerCheckRequestText(boardName, frequencyLabel);
-  const dismissPasteGuide = () => {
-    setShowPasteGuide(false);
-    window.localStorage.setItem(pasteGuideKey, "dismissed");
-  };
   const copyRequestText = async () => {
     try {
       await navigator.clipboard.writeText(partnerCheckRequestText);
       setCopyMessage(dict.profile.partnerCheckCopied);
-      dismissPasteGuide();
     } catch {
       // Clipboard API unavailable (permissions, non-secure context):
       // select the text so it can still be copied by hand.
@@ -1002,14 +989,7 @@ export function ProfileSettings({
             aria-checked={partnerCanSpeak}
             aria-label={dict.profile.partnerCanSpeak(profile.partnerName)}
             disabled={isAgent || busy}
-            onClick={() => {
-              const next = !partnerCanSpeak;
-              setPartnerCanSpeak(next);
-              if (next && partnerCheckFrequency !== "none") {
-                window.localStorage.removeItem(pasteGuideKey);
-                setShowPasteGuide(true);
-              }
-            }}
+            onClick={() => setPartnerCanSpeak(!partnerCanSpeak)}
             className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-50 ${
               partnerCanSpeak ? "bg-[var(--accent)]" : "bg-[var(--border)]"
             }`}
@@ -1064,19 +1044,11 @@ export function ProfileSettings({
               </button>
             ))}
           </div>
-          {showPasteGuide && partnerCanSpeak && partnerCheckFrequency !== "none" && (
-            <div className="mt-2 flex items-start gap-2 rounded-xl bg-[var(--surface)] p-2.5 ring-1 ring-[var(--accent)]">
-              <p role="status" className="min-w-0 flex-1 text-xs font-bold text-[var(--text)]">
+          {partnerCanSpeak && partnerCheckFrequency !== "none" && (
+            <div className="mt-2 rounded-xl bg-[var(--surface)] p-2.5 ring-1 ring-[var(--accent)]">
+              <p role="status" className="text-xs font-bold text-[var(--text)]">
                 {dict.profile.partnerCheckPasteHint(profile.partnerName)}
               </p>
-              <button
-                type="button"
-                aria-label={dict.common.close}
-                onClick={dismissPasteGuide}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--dim)] ring-1 ring-[var(--border)]"
-              >
-                <X size={12} aria-hidden />
-              </button>
             </div>
           )}
           <label className="mt-2 block text-xs font-bold text-[var(--dim)]">
