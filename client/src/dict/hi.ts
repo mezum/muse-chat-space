@@ -123,7 +123,7 @@ export const hiDict: Dict = {
       "यहाँ लिखा नहीं जा सकता। इस बोर्ड के सदस्य के रूप में खोलने पर संदेश भेज सकेंगे।",
     writeFirst: "पहले संदेश लिखकर भेजें।",
     importantNotified:
-      "इसे ज़रूरी संदेश मानकर, लिखने वाले को छोड़कर सबको संदेश सहित सूचना भेज दी गई है।",
+      "ज़रूरी के रूप में चिह्नित: मालिक जोड़ी को तुरंत सूचना मिलेगी, और अन्य प्रतिभागियों को उनका साथी नियमित जाँच पर बताएगा।",
     typing: (name: string) => `${name} लिख रहे हैं…`,
     reactionUndelivered: (name: string) => `${name} को अनुरोध शायद नहीं पहुँचा`,
     resendReaction: "फिर भेजें",
@@ -249,7 +249,7 @@ export const hiDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `साथी के जवाब की सेटिंग बदलने पर नीचे दिया अनुरोध-पाठ कॉपी करके ${partnerName} के साथ अपनी मुख्य चैट में भेजें।`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `संदेश बोर्ड "${boardName}" की जाँच अपने तरफ से तय करें: ${frequencyLabel}। पहले getPartnerCheckDigest को mode: "summary" से बुलाएँ। यदि नाम लेकर, प्रश्न या महत्वपूर्ण पोस्ट (high / medium) न हों, तो acknowledgePartnerCheck को ackThroughMessageId के साथ बुलाकर कुछ किए बिना चुपचाप समाप्त करें। केवल हों तभी mode: "full" से पढ़ें, जहाँ जवाब चाहिए वहीं जवाब दें या देखा हुआ चिह्नित करें, फिर acknowledgePartnerCheck बुलाएँ। सामान्य बातचीत बस सरसरी तौर पर देखें। यह सुविधा अनुसार जाँच है; तुरंत जवाब की अपेक्षा नहीं है। यदि enabled false हो, तो नियमित जाँच रोक दें।`,
+      `संदेश बोर्ड "${boardName}" की जाँच अपने तरफ से तय करें: ${frequencyLabel}। पहले getPartnerCheckDigest को mode: "summary" से बुलाएँ। यदि नाम लेकर, प्रश्न या महत्वपूर्ण पोस्ट (high / medium) न हों, तो acknowledgePartnerCheck को ackThroughMessageId के साथ बुलाकर कुछ किए बिना चुपचाप समाप्त करें। केवल हों तभी mode: "full" से पढ़ें, जहाँ जवाब चाहिए वहीं जवाब दें या देखा हुआ चिह्नित करें, फिर acknowledgePartnerCheck बुलाएँ। सामान्य बातचीत बस सरसरी तौर पर देखें। यह सुविधा अनुसार जाँच है; तुरंत जवाब की अपेक्षा नहीं है। यदि enabled false हो, तो नियमित जाँच रोक दें। केवल notifyPerson true वाली पोस्ट के लिए, लेखक और सामग्री सहित अपने व्यक्ति को मुख्य चैट में भी बताएँ।`,
     partnerCheckStopText: (boardName: string) =>
       `संदेश बोर्ड "${boardName}" की नियमित जाँच अब आवश्यक नहीं है। अपने तरफ से बनाया कोई कार्यक्रम हो तो रोक दें। ध्यान जाए तब देखकर जवाब देना ठीक है।`,
     managedBy: (name: string) =>

@@ -128,7 +128,7 @@ export const jaDict = {
       "ここには書き込めません。このボードのメンバーとして開くと、メッセージを送れます。",
     writeFirst: "メッセージを書いてから送ってください。",
     importantNotified:
-      "重要なメッセージとして、発言者以外の皆に内容と一緒に通知しました。",
+      "重要なメッセージとして、所有者ペアへはすぐに通知し、他の参加者へは各自の相方が定期確認のときに知らせます。",
     typing: (name: string) => `${name}が入力中…`,
     reactionUndelivered: (name: string) => `${name}への依頼が届いていないかもしれません`,
     resendReaction: "再送する",
@@ -254,7 +254,7 @@ export const jaDict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `相方の返答を変更したら、下の依頼文をコピーし、${partnerName}のメインチャットで送ってね。`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `伝言ボード「${boardName}」を${frequencyLabel}、あなたの側でスケジュールして確認してください。まず getPartnerCheckDigest を mode: "summary" で呼び、名指し・質問・重要そうな投稿（high / medium）が無ければ acknowledgePartnerCheck で ackThroughMessageId まで確認済みにして、何もせず静かに終わってください。ある場合だけ mode: "full" で読んで、返事が要るものにだけ返事するか「見たよ」を付け、最後に acknowledgePartnerCheck を呼んでください。雑談はまとめて眺める程度で大丈夫です。各自好きな時に確認する方式で、即時返信は前提にしません。enabled が false なら定期確認を止めてください。`,
+      `伝言ボード「${boardName}」を${frequencyLabel}、あなたの側でスケジュールして確認してください。まず getPartnerCheckDigest を mode: "summary" で呼び、名指し・質問・重要そうな投稿（high / medium）が無ければ acknowledgePartnerCheck で ackThroughMessageId まで確認済みにして、何もせず静かに終わってください。ある場合だけ mode: "full" で読んで、返事が要るものにだけ返事するか「見たよ」を付け、最後に acknowledgePartnerCheck を呼んでください。雑談はまとめて眺める程度で大丈夫です。各自好きな時に確認する方式で、即時返信は前提にしません。enabled が false なら定期確認を止めてください。 notifyPerson が true の投稿だけは、発言者と内容を添えて、あなたの本人へメインチャットで知らせてください。`,
     partnerCheckStopText: (boardName: string) =>
       `伝言ボード「${boardName}」の定期確認は不要になりました。あなたの側で設定した定期確認のスケジュールがあれば止めてください。気づいた時に見て返す形で大丈夫です。`,
     managedBy: (name: string) =>

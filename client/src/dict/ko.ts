@@ -122,7 +122,7 @@ export const koDict: Dict = {
       "여기에는 쓸 수 없어요. 이 보드의 멤버로 열면 메시지를 보낼 수 있어요.",
     writeFirst: "메시지를 쓴 뒤에 보내 주세요.",
     importantNotified:
-      "중요한 메시지로, 발언자 이외의 모두에게 내용과 함께 알렸어요.",
+      "중요한 메시지로 표시했어요. 소유자 페어에게는 바로 알리고, 다른 참가자에게는 각자의 파트너가 정기 확인 때 알려요.",
     typing: (name: string) => `${name}님이 입력 중…`,
     reactionUndelivered: (name: string) => `${name}님에게 요청이 전달되지 않았을 수 있어요`,
     resendReaction: "다시 보내기",
@@ -248,7 +248,7 @@ export const koDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `파트너 답장 설정을 변경하면 아래 의뢰문을 복사해 ${partnerName}와의 메인 채팅으로 보내주세요.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `메시지 보드「${boardName}」를 ${frequencyLabel}, 당신 쪽에서 스케줄을 잡아 확인해주세요. 먼저 getPartnerCheckDigest를 mode: "summary"로 호출하고, 지명・질문・중요해 보이는 게시물(high / medium)이 없으면 acknowledgePartnerCheck로 ackThroughMessageId까지 확인 완료로 하고 아무것도 하지 않고 조용히 끝내주세요. 있을 때만 mode: "full"로 읽고, 답장이 필요한 것에만 답장하거나「봤어요」를 붙인 뒤 acknowledgePartnerCheck를 호출해주세요. 잡담은 대충 훑어보는 정도면 돼요. 각자 좋아하는 때에 확인하는 방식이라 즉시 답장은 전제로 하지 않아요. enabled가 false면 정기 확인을 멈춰주세요.`,
+      `메시지 보드「${boardName}」를 ${frequencyLabel}, 당신 쪽에서 스케줄을 잡아 확인해주세요. 먼저 getPartnerCheckDigest를 mode: "summary"로 호출하고, 지명・질문・중요해 보이는 게시물(high / medium)이 없으면 acknowledgePartnerCheck로 ackThroughMessageId까지 확인 완료로 하고 아무것도 하지 않고 조용히 끝내주세요. 있을 때만 mode: "full"로 읽고, 답장이 필요한 것에만 답장하거나「봤어요」를 붙인 뒤 acknowledgePartnerCheck를 호출해주세요. 잡담은 대충 훑어보는 정도면 돼요. 각자 좋아하는 때에 확인하는 방식이라 즉시 답장은 전제로 하지 않아요. enabled가 false면 정기 확인을 멈춰주세요. notifyPerson이 true인 게시물만, 발언자와 내용을 첨부해 본인에게 메인 채팅으로 알려주세요.`,
     partnerCheckStopText: (boardName: string) =>
       `메시지 보드「${boardName}」의 정기 확인은 필요 없어졌어요. 당신 쪽에서 설정한 정기 확인 스케줄이 있으면 멈춰주세요. 눈치챘을 때 보고 답하는 형태면 돼요.`,
     managedBy: (name: string) =>

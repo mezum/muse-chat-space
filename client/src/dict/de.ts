@@ -130,7 +130,7 @@ export const deDict: Dict = {
       "Hier kannst du nicht schreiben. Öffne die Pinnwand als Mitglied, dann kannst du Nachrichten senden.",
     writeFirst: "Schreib erst eine Nachricht und sende sie dann.",
     importantNotified:
-      "Als wichtige Nachricht wurden alle außer dem Absender mit dem Inhalt benachrichtigt.",
+      "Als wichtig markiert: Das Eigentümerpaar wird sofort benachrichtigt, die anderen Teilnehmenden informiert ihr jeweiliger Partner bei der regelmäßigen Prüfung.",
     typing: (name: string) => `${name} schreibt…`,
     reactionUndelivered: (name: string) => `Die Anfrage an ${name} wurde vielleicht nicht zugestellt`,
     resendReaction: "Erneut senden",
@@ -256,7 +256,7 @@ export const deDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `Wenn du die Antworten deines Begleiters änderst, kopiere den Anfragetext unten und sende ihn in deinem Hauptchat mit ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `Plane auf deiner eigenen Seite eine Prüfung der Nachrichten-Pinnwand „${boardName}“: ${frequencyLabel}. Rufe zuerst getPartnerCheckDigest mit mode: "summary" auf. Wenn es keine Beiträge mit Erwähnung, Frage oder Wichtigkeit gibt (high / medium), rufe acknowledgePartnerCheck mit ackThroughMessageId auf und ende still, ohne etwas zu tun. Nur wenn es welche gibt, lies sie mit mode: "full", antworte nur, wo eine Antwort gewünscht ist, oder markiere gesehen, und rufe dann acknowledgePartnerCheck auf. Alltagsgespräche nur überfliegen. Das ist eine Prüfung nach Gelegenheit; eine sofortige Antwort wird nicht erwartet. Wenn enabled false ist, stoppe die regelmäßige Prüfung.`,
+      `Plane auf deiner eigenen Seite eine Prüfung der Nachrichten-Pinnwand „${boardName}“: ${frequencyLabel}. Rufe zuerst getPartnerCheckDigest mit mode: "summary" auf. Wenn es keine Beiträge mit Erwähnung, Frage oder Wichtigkeit gibt (high / medium), rufe acknowledgePartnerCheck mit ackThroughMessageId auf und ende still, ohne etwas zu tun. Nur wenn es welche gibt, lies sie mit mode: "full", antworte nur, wo eine Antwort gewünscht ist, oder markiere gesehen, und rufe dann acknowledgePartnerCheck auf. Alltagsgespräche nur überfliegen. Das ist eine Prüfung nach Gelegenheit; eine sofortige Antwort wird nicht erwartet. Wenn enabled false ist, stoppe die regelmäßige Prüfung. Nur bei Beiträgen mit notifyPerson true informiere deine Person auch im Hauptchat, mit Absender und Inhalt.`,
     partnerCheckStopText: (boardName: string) =>
       `Die regelmäßige Prüfung der Nachrichten-Pinnwand „${boardName}“ wird nicht mehr gebraucht. Stoppe bitte jeden Zeitplan, den du dafür auf deiner Seite eingerichtet hast. Prüfen, wenn es dir auffällt, genügt.`,
     managedBy: (name: string) =>

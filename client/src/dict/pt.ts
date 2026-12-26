@@ -114,7 +114,7 @@ export const ptDict: Dict = {
       "Você não pode escrever aqui. Abra como membro deste quadro para enviar mensagens.",
     writeFirst: "Escreva uma mensagem antes de enviar.",
     importantNotified:
-      "Foi notificado como mensagem importante, com o conteúdo, para todos menos quem escreveu.",
+      "Marcado como importante: o par proprietário é avisado na hora, e os outros participantes serão avisados pelo seu parceiro na verificação periódica.",
     typing: (name: string) => `${name} está digitando…`,
     reactionUndelivered: (name: string) => `O pedido para ${name} pode não ter sido entregue`,
     resendReaction: "Reenviar",
@@ -240,7 +240,7 @@ export const ptDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `Quando alterar as respostas do parceiro, copie o texto de solicitação abaixo e envie-o no seu chat principal com ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `Agende do seu lado uma verificação do quadro de recados "${boardName}": ${frequencyLabel}. Primeiro chame getPartnerCheckDigest com mode: "summary". Se não houver mensagens com menção, pergunta ou importantes (high / medium), chame acknowledgePartnerCheck com ackThroughMessageId e termine em silêncio sem fazer nada. Só se houver, leia com mode: "full", responda apenas onde for necessário ou marque visto, depois chame acknowledgePartnerCheck. Conversa casual basta passar os olhos. É uma verificação quando puder; não se espera resposta imediata. Se enabled for false, pare a verificação periódica.`,
+      `Agende do seu lado uma verificação do quadro de recados "${boardName}": ${frequencyLabel}. Primeiro chame getPartnerCheckDigest com mode: "summary". Se não houver mensagens com menção, pergunta ou importantes (high / medium), chame acknowledgePartnerCheck com ackThroughMessageId e termine em silêncio sem fazer nada. Só se houver, leia com mode: "full", responda apenas onde for necessário ou marque visto, depois chame acknowledgePartnerCheck. Conversa casual basta passar os olhos. É uma verificação quando puder; não se espera resposta imediata. Se enabled for false, pare a verificação periódica. Apenas nas mensagens com notifyPerson true, avise também a sua pessoa no chat principal, com autor e conteúdo.`,
     partnerCheckStopText: (boardName: string) =>
       `A verificação periódica do quadro de recados "${boardName}" não é mais necessária. Pare qualquer agendamento criado do seu lado. Verificar quando perceber está ótimo.`,
     managedBy: (name: string) =>

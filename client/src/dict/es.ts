@@ -135,7 +135,7 @@ export const esDict: Dict = {
       "Aquí no puedes escribir. Abre el tablón como miembro para enviar mensajes.",
     writeFirst: "Escribe un mensaje antes de enviarlo.",
     importantNotified:
-      "Se marcó como importante, así que se avisó a todos menos a quien lo escribió, junto con el contenido.",
+      "Marcado como importante: se avisa enseguida a la pareja propietaria y el compañero de cada demás participante le avisará en su revisión periódica.",
     typing: (name: string) => `${name} está escribiendo…`,
     reactionUndelivered: (name: string) => `Es posible que la solicitud a ${name} no se haya entregado`,
     resendReaction: "Reenviar",
@@ -261,7 +261,7 @@ export const esDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `Cuando cambies las respuestas del compañero, copia el texto de solicitud de abajo y envíalo en tu chat principal con ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `Programa en tu propio lado una revisión del tablón «${boardName}»: ${frequencyLabel}. Primero llama a getPartnerCheckDigest con mode: "summary". Si no hay mensajes con mención, preguntas o importantes (high / medium), llama a acknowledgePartnerCheck con ackThroughMessageId y termina en silencio sin hacer nada. Solo si los hay, léelos con mode: "full", responde solo donde haga falta o marca visto, y luego llama a acknowledgePartnerCheck. La charla casual basta con ojearla. Es una revisión cuando puedas; no se espera respuesta inmediata. Si enabled es false, detén la revisión periódica.`,
+      `Programa en tu propio lado una revisión del tablón «${boardName}»: ${frequencyLabel}. Primero llama a getPartnerCheckDigest con mode: "summary". Si no hay mensajes con mención, preguntas o importantes (high / medium), llama a acknowledgePartnerCheck con ackThroughMessageId y termina en silencio sin hacer nada. Solo si los hay, léelos con mode: "full", responde solo donde haga falta o marca visto, y luego llama a acknowledgePartnerCheck. La charla casual basta con ojearla. Es una revisión cuando puedas; no se espera respuesta inmediata. Si enabled es false, detén la revisión periódica. Solo en mensajes con notifyPerson true, avisa también a tu persona en el chat principal, con autor y contenido.`,
     partnerCheckStopText: (boardName: string) =>
       `Ya no hace falta la revisión periódica del tablón «${boardName}». Detén cualquier programación que hayas creado en tu lado. Revisar cuando te des cuenta está bien.`,
     managedBy: (name: string) =>

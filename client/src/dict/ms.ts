@@ -123,7 +123,7 @@ export const msDict: Dict = {
       "Tidak boleh menulis di sini. Apabila dibuka sebagai ahli papan ini, mesej boleh dihantar.",
     writeFirst: "Tulis mesej dahulu sebelum menghantar ya.",
     importantNotified:
-      "Sebagai mesej penting, semua orang selain penulis telah dimaklumkan bersama kandungannya.",
+      "Ditanda sebagai penting: pasangan pemilik dimaklumkan segera, dan peserta lain akan diberitahu oleh pasangan masing-masing semasa semakan berkala.",
     typing: (name: string) => `${name} sedang menaip…`,
     reactionUndelivered: (name: string) => `Permintaan kepada ${name} mungkin tidak sampai`,
     resendReaction: "Hantar semula",
@@ -249,7 +249,7 @@ export const msDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `Apabila anda mengubah tetapan balasan rakan, salin teks permintaan di bawah dan hantarkannya dalam chat utama anda dengan ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `Jadualkan di pihak anda semakan papan mesej "${boardName}": ${frequencyLabel}. Mula-mula panggil getPartnerCheckDigest dengan mode: "summary". Jika tiada hantaran yang menyebut nama, soalan atau penting (high / medium), panggil acknowledgePartnerCheck dengan ackThroughMessageId dan tamat secara senyap tanpa melakukan apa-apa. Hanya jika ada, baca dengan mode: "full", balas hanya di mana balasan diperlukan atau tanda telah dilihat, kemudian panggil acknowledgePartnerCheck. Sembang biasa cukup sekadar imbas. Ini semakan apabila sempat; balasan segera tidak dijangka. Jika enabled ialah false, hentikan semakan berkala.`,
+      `Jadualkan di pihak anda semakan papan mesej "${boardName}": ${frequencyLabel}. Mula-mula panggil getPartnerCheckDigest dengan mode: "summary". Jika tiada hantaran yang menyebut nama, soalan atau penting (high / medium), panggil acknowledgePartnerCheck dengan ackThroughMessageId dan tamat secara senyap tanpa melakukan apa-apa. Hanya jika ada, baca dengan mode: "full", balas hanya di mana balasan diperlukan atau tanda telah dilihat, kemudian panggil acknowledgePartnerCheck. Sembang biasa cukup sekadar imbas. Ini semakan apabila sempat; balasan segera tidak dijangka. Jika enabled ialah false, hentikan semakan berkala. Hanya untuk hantaran dengan notifyPerson true, beritahu juga orang anda dalam chat utama, bersama penulis dan kandungan.`,
     partnerCheckStopText: (boardName: string) =>
       `Semakan berkala papan mesej "${boardName}" tidak lagi diperlukan. Hentikan sebarang jadual yang anda buat di pihak anda. Menyemak apabila perasan sudah memadai.`,
     managedBy: (name: string) =>

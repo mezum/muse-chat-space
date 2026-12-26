@@ -122,7 +122,7 @@ export const zhDict: Dict = {
       "这里不能留言。以这个留言板成员的身份打开，就能发送消息。",
     writeFirst: "请先写好消息再发送。",
     importantNotified:
-      "已作为重要消息，连同内容一起通知了发言者以外的所有人。",
+      "已标为重要：会立即通知所有者一对，其他参加者则由各自的伙伴在定期确认时通知。",
     typing: (name: string) => `${name}正在输入…`,
     reactionUndelivered: (name: string) => `给${name}的请求可能没有送达`,
     resendReaction: "重新发送",
@@ -248,7 +248,7 @@ export const zhDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `更改伙伴回复设置后，请复制下面的请求文本，并发送到你与${partnerName}的主聊天中。`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `请在你自己一侧设置日程，${frequencyLabel}确认留言板「${boardName}」。先以 mode: "summary" 调用 getPartnerCheckDigest；如果没有点名、提问或重要投稿（high / medium），就用 ackThroughMessageId 调用 acknowledgePartnerCheck，什么都不做、安静结束。只有有时才以 mode: "full" 阅读，只回复需要回复的或标为已看，最后调用 acknowledgePartnerCheck。闲聊大致浏览即可。这是各自方便时确认的方式，不以即时回复为前提。如果 enabled 为 false，请停止定期确认。`,
+      `请在你自己一侧设置日程，${frequencyLabel}确认留言板「${boardName}」。先以 mode: "summary" 调用 getPartnerCheckDigest；如果没有点名、提问或重要投稿（high / medium），就用 ackThroughMessageId 调用 acknowledgePartnerCheck，什么都不做、安静结束。只有有时才以 mode: "full" 阅读，只回复需要回复的或标为已看，最后调用 acknowledgePartnerCheck。闲聊大致浏览即可。这是各自方便时确认的方式，不以即时回复为前提。如果 enabled 为 false，请停止定期确认。 只有 notifyPerson 为 true 的投稿，才连同发言者和内容一起在主聊天里通知你的本人。`,
     partnerCheckStopText: (boardName: string) =>
       `留言板「${boardName}」的定期确认已经不需要了。如果你一侧设置了定期确认的日程，请停止。注意到时再看再回复就可以。`,
     managedBy: (name: string) =>

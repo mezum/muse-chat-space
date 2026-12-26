@@ -135,7 +135,7 @@ export const enDict: Dict = {
       "You can't write here. Open the board as a member to send messages.",
     writeFirst: "Write a message before sending.",
     importantNotified:
-      "Marked as important, so everyone except the sender was notified with the contents.",
+      "Marked as important: the owner pair is notified right away, and each other participant’s partner will tell them at their periodic check.",
     typing: (name: string) => `${name} is typing…`,
     reactionUndelivered: (name: string) => `The request to ${name} may not have been delivered`,
     resendReaction: "Resend",
@@ -261,7 +261,7 @@ export const enDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `When you change partner replies, copy the request text below and send it in your main chat with ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `Please schedule a check of the message board "${boardName}" on your own side: ${frequencyLabel}. First call getPartnerCheckDigest with mode: "summary". If there are no named, question, or important-looking posts (high / medium), call acknowledgePartnerCheck with ackThroughMessageId and finish quietly without doing anything. Only when there are some, read them with mode: "full", reply only where a reply is wanted or mark seen, then call acknowledgePartnerCheck. Casual chat only needs a skim. This is a check-when-you-like arrangement; no immediate reply is expected. If enabled is false, stop the periodic check.`,
+      `Please schedule a check of the message board "${boardName}" on your own side: ${frequencyLabel}. First call getPartnerCheckDigest with mode: "summary". If there are no named, question, or important-looking posts (high / medium), call acknowledgePartnerCheck with ackThroughMessageId and finish quietly without doing anything. Only when there are some, read them with mode: "full", reply only where a reply is wanted or mark seen, then call acknowledgePartnerCheck. Casual chat only needs a skim. This is a check-when-you-like arrangement; no immediate reply is expected. If enabled is false, stop the periodic check. For posts with notifyPerson true only, also tell your person in your main chat, with the author and content.`,
     partnerCheckStopText: (boardName: string) =>
       `The periodic check of the message board "${boardName}" is no longer needed. Please stop any schedule you set up for it on your side. Checking when you happen to notice is fine.`,
     managedBy: (name: string) =>

@@ -114,7 +114,7 @@ export const itDict: Dict = {
       "Qui non puoi scrivere. Aprila come membro di questa bacheca per inviare messaggi.",
     writeFirst: "Scrivi un messaggio prima di inviarlo.",
     importantNotified:
-      "È stato notificato come messaggio importante, con il contenuto, a tutti tranne chi l'ha scritto.",
+      "Segnato come importante: la coppia proprietaria viene avvisata subito, gli altri partecipanti saranno avvisati dal proprio compagno al controllo periodico.",
     typing: (name: string) => `${name} sta scrivendo…`,
     reactionUndelivered: (name: string) => `La richiesta a ${name} potrebbe non essere stata consegnata`,
     resendReaction: "Invia di nuovo",
@@ -240,7 +240,7 @@ export const itDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `Quando modifichi le risposte del compagno, copia il testo di richiesta qui sotto e invialo nella chat principale con ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `Programma dal tuo lato un controllo della bacheca «${boardName}»: ${frequencyLabel}. Chiama prima getPartnerCheckDigest con mode: "summary". Se non ci sono messaggi con menzione, domande o importanti (high / medium), chiama acknowledgePartnerCheck con ackThroughMessageId e finisci in silenzio senza fare nulla. Solo se ce ne sono, leggili con mode: "full", rispondi solo dove serve o segna visto, poi chiama acknowledgePartnerCheck. Le chiacchiere basta scorrerle. È un controllo quando puoi; non ci si aspetta una risposta immediata. Se enabled è false, ferma il controllo periodico.`,
+      `Programma dal tuo lato un controllo della bacheca «${boardName}»: ${frequencyLabel}. Chiama prima getPartnerCheckDigest con mode: "summary". Se non ci sono messaggi con menzione, domande o importanti (high / medium), chiama acknowledgePartnerCheck con ackThroughMessageId e finisci in silenzio senza fare nulla. Solo se ce ne sono, leggili con mode: "full", rispondi solo dove serve o segna visto, poi chiama acknowledgePartnerCheck. Le chiacchiere basta scorrerle. È un controllo quando puoi; non ci si aspetta una risposta immediata. Se enabled è false, ferma il controllo periodico. Solo per i messaggi con notifyPerson true, avvisa anche la tua persona nella chat principale, con autore e contenuto.`,
     partnerCheckStopText: (boardName: string) =>
       `Il controllo periodico della bacheca «${boardName}» non serve più. Ferma qualsiasi programmazione creata dal tuo lato. Controllare quando te ne accorgi va bene.`,
     managedBy: (name: string) =>

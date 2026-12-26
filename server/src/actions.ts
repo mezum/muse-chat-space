@@ -2600,6 +2600,13 @@ const partnerCheckMessageSchema = z.object({
   body: z.string(),
   isSticker: z.boolean(),
   pinned: z.boolean(),
+  // Triage judged this post important. notifyPerson is narrower:
+  // this partner should tell their person about it in the main
+  // chat (which is what can reach their phone as a push). It is
+  // false for the owner pair, whom the immediate dispatch already
+  // notifies, and for the checking pair's own posts.
+  important: z.boolean(),
+  notifyPerson: z.boolean(),
   priority: partnerCheckPrioritySchema,
   createdAt: z.string(),
 });
@@ -4589,6 +4596,7 @@ export const Actions = {
       hasMore: z.boolean(),
       counts: z.object({
         high: z.number(),
+        notifyPerson: z.number(),
         medium: z.number(),
         low: z.number(),
         total: z.number(),
@@ -4621,7 +4629,7 @@ export const Actions = {
         cursorMessageId: state.cursorMessageId,
         ackThroughMessageId: state.cursorMessageId,
         hasMore: false,
-        counts: { high: 0, medium: 0, low: 0, total: 0 },
+        counts: { high: 0, notifyPerson: 0, medium: 0, low: 0, total: 0 },
         priorityMessageIds: [] as number[],
         messages: [] as z.infer<typeof partnerCheckMessageSchema>[],
         casualSnippets: [] as z.infer<typeof partnerCheckMessageSchema>[],
@@ -4713,6 +4721,12 @@ export const Actions = {
             body: row.body.slice(0, 600),
             isSticker: row.stickerId !== null,
             pinned: row.pinned,
+            important: row.notifiedAt !== null,
+            notifyPerson:
+              row.notifiedAt !== null &&
+              me.accountKey !== "owner" &&
+              row.authorKey !== me.accountKey &&
+              row.authorKey !== partnerKey,
             priority,
             createdAt: row.createdAt.toISOString(),
           },
@@ -4720,6 +4734,7 @@ export const Actions = {
       }
       const counts = {
         high: items.filter((item) => item.priority === "high").length,
+        notifyPerson: items.filter((item) => item.message.notifyPerson).length,
         medium: items.filter((item) => item.priority === "medium").length,
         low: items.filter((item) => item.priority === "low").length,
         total: items.length,

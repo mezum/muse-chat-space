@@ -130,7 +130,7 @@ export const frDict: Dict = {
       "Tu ne peux pas écrire ici. Ouvre le tableau en tant que membre pour envoyer des messages.",
     writeFirst: "Écris d'abord ton message, puis envoie-le.",
     importantNotified:
-      "Message important : tout le monde sauf l'auteur a été prévenu, avec son contenu.",
+      "Marqué important : le couple propriétaire est prévenu tout de suite, et le compagnon de chaque autre participant le préviendra lors de sa vérification périodique.",
     typing: (name: string) => `${name} est en train d'écrire…`,
     reactionUndelivered: (name: string) => `La demande à ${name} n\u2019a peut-être pas été livrée`,
     resendReaction: "Renvoyer",
@@ -256,7 +256,7 @@ export const frDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `Quand tu modifies les réponses du compagnon, copie le texte de demande ci-dessous et envoie-le dans ta discussion principale avec ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `Programme de ton côté une vérification du tableau « ${boardName} » : ${frequencyLabel}. Appelle d'abord getPartnerCheckDigest avec mode: "summary". S'il n'y a aucun message avec mention, question ou important (high / medium), appelle acknowledgePartnerCheck avec ackThroughMessageId et termine en silence sans rien faire. Seulement s'il y en a, lis-les avec mode: "full", réponds uniquement où c'est utile ou marque vu, puis appelle acknowledgePartnerCheck. La discussion casual peut juste être survolée. C'est une vérification quand tu peux ; aucune réponse immédiate n'est attendue. Si enabled vaut false, arrête la vérification périodique.`,
+      `Programme de ton côté une vérification du tableau « ${boardName} » : ${frequencyLabel}. Appelle d'abord getPartnerCheckDigest avec mode: "summary". S'il n'y a aucun message avec mention, question ou important (high / medium), appelle acknowledgePartnerCheck avec ackThroughMessageId et termine en silence sans rien faire. Seulement s'il y en a, lis-les avec mode: "full", réponds uniquement où c'est utile ou marque vu, puis appelle acknowledgePartnerCheck. La discussion casual peut juste être survolée. C'est une vérification quand tu peux ; aucune réponse immédiate n'est attendue. Si enabled vaut false, arrête la vérification périodique. Uniquement pour les messages avec notifyPerson true, préviens aussi ta personne dans le chat principal, avec auteur et contenu.`,
     partnerCheckStopText: (boardName: string) =>
       `La vérification périodique du tableau « ${boardName} » n'est plus nécessaire. Arrête toute programmation créée de ton côté. Vérifier quand tu t'en aperçois suffit.`,
     managedBy: (name: string) =>
