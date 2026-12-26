@@ -175,9 +175,9 @@ function PersonCard({
   statusMessage,
   mode = "full",
 }: {
-  // The entry tour shows one concern at a time: "name" hides the icon
-  // popup, "icon" shows the name read-only; settings use "full".
-  mode?: "full" | "name" | "icon";
+  // The entry tour's name step uses "name" to hide the icon popup;
+  // settings use "full". The tour never sets icons itself.
+  mode?: "full" | "name";
   title: string;
   name: string;
   avatar: AvatarInfo;
@@ -257,7 +257,7 @@ function PersonCard({
         )}
         <div className="min-w-0 flex-1">
           <p className="text-xs font-black text-[var(--dim)]">{title}</p>
-          {editable && mode !== "icon" ? (
+          {editable ? (
             <>
               <label htmlFor={inputId} className="sr-only">
                 {dict.profile.nameOf(title)}
@@ -984,7 +984,7 @@ export function ProfileSettings({
     },
   ];
 
-  const personCards = (mode: "full" | "name" | "icon") => (
+  const personCards = (mode: "full" | "name") => (
         <div className="mt-3 flex flex-col gap-2.5">
           <PersonCard
             mode={mode}
@@ -1272,32 +1272,37 @@ export function ProfileSettings({
             </p>
             {tourStep === 0 && personCards("name")}
             {tourStep === 1 && partnerSpeechSection}
-            {tourStep === 2 && personCards("icon")}
+            {tourStep === 2 && (
+              <ol className="mt-3 list-decimal space-y-2 rounded-2xl bg-[var(--surface-alt)] py-3 pr-3 pl-8 text-sm font-bold text-[var(--text)]">
+                <li>{dict.profile.tourIconStep1}</li>
+                <li>{dict.profile.tourIconStep2}</li>
+                <li>{dict.profile.tourIconStep3}</li>
+              </ol>
+            )}
             {localMessage && (
               <p role="status" className="mt-3 px-1 text-sm font-bold text-[var(--text)]">
                 {localMessage}
               </p>
             )}
             <div className="mt-4 flex items-center gap-2">
-              {tourStep > 0 ? (
+              {tourStep > 0 && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => setTourStep(tourStep - 1)}
-                  className="rounded-full bg-[var(--surface-alt)] px-4 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
+                  className="rounded-full bg-[var(--surface-alt)] px-3 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
                 >
                   {dict.profile.tourBack}
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={onClose}
-                  className="rounded-full bg-[var(--surface-alt)] px-4 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
-                >
-                  {dict.profile.tourSkip}
-                </button>
               )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onClose}
+                className="rounded-full bg-[var(--surface-alt)] px-3 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
+              >
+                {dict.profile.tourSkip}
+              </button>
               <button
                 type="button"
                 disabled={busy || (tourStep === 0 && !tourNamesValid)}
