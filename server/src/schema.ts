@@ -372,14 +372,14 @@ export const avatarRequestImages = sqliteTable(
   ],
 );
 
-// A partner Muse who has been asked to react to a message (named, or a
-// question/request for them) and has not finished yet. The row tracks
-// delivery from dispatch time, but the "入力中" (typing) line above
-// the composer shows it only once deliveryState is acknowledged —
-// i.e. the partner actually received the assignment and began
-// responding (setPartnerActivity typing). It is removed
-// when they post, react, or decline — or when it expires, so a lost
-// relay never leaves a permanent typing indicator.
+// A partner Muse who has been asked to react to a message (named,
+// or a question/request for them) and has not finished yet. The
+// owner's partner is dispatched a task; another partner's row is
+// only a marker ranking the post high in their periodic-check
+// digest. Either way the "入力中" (typing) line above the composer
+// shows only once deliveryState is acknowledged — i.e. the partner
+// actually began responding (setPartnerActivity typing) — so a
+// merely recorded assignment never leaves a typing indicator.
 export const partnerActivities = sqliteTable(
   "partner_activities",
   {
@@ -404,29 +404,32 @@ export const partnerActivities = sqliteTable(
     // Depth bounds the chain so partners never accelerate each other.
     originMessageId: integer("origin_message_id"),
     chainDepth: integer("chain_depth").notNull().default(0),
-    // Dispatch/acknowledgement stamps for the stall watchdog: a
-    // reaction assignment whose task never arrives is re-dispatched.
+    // Dispatch/acknowledgement stamps for the owner-partner stall
+    // watchdog. A recorded assignment for another partner has
+    // dispatchedAt null and attempts 0: nothing is ever sent.
     dispatchedAt: integer("dispatched_at", { mode: "timestamp_ms" }),
     acknowledgedAt: integer("acknowledged_at", { mode: "timestamp_ms" }),
-    // Delivery state of the assignment: dispatched (task sent to the
-    // owner's partner), relayed (owner's partner confirmed handing it
-    // to the target partner), acknowledged (target partner began,
-    // via setPartnerActivity), failed (retries exhausted; surfaced
-    // on the board with a resend button instead of vanishing).
+    // Delivery state of the assignment: dispatched (task sent to
+    // the owner's partner, or merely recorded for another partner's
+    // periodic check), acknowledged (target partner began, via
+    // setPartnerActivity), failed (owner-partner retries exhausted;
+    // surfaced on the board with a resend button instead of
+    // vanishing), completed. "relayed" is a legacy value from the
+    // removed relay mechanism; nothing sets it any more.
     deliveryState: text("delivery_state", {
       enum: ["dispatched", "relayed", "acknowledged", "failed", "completed"],
     })
       .notNull()
       .default("dispatched"),
-    // How many times the dispatch task has been sent (initial send
-    // counts as 1). Re-dispatch backs off per attempt and stops at a
-    // cap; casual assignments (random chime-in, chain) get one retry.
+    // How many times the owner-partner dispatch task has been sent
+    // (initial send counts as 1; a recorded assignment for another
+    // partner stays 0). Re-dispatch backs off per attempt and stops
+    // at a cap; casual assignments get fewer retries.
     attempts: integer("attempts").notNull().default(1),
     casual: integer("casual", { mode: "boolean" }).notNull().default(false),
-    // Legacy relay-token hashes, kept for schema compatibility.
-    // Relay confirmation is now token-free (messageId + partner
-    // name; it only records the relay/grace), and relayed
-    // assignments carry no secret at all.
+    // Legacy relay columns, kept only for schema compatibility
+    // with existing boards. The relay mechanism was removed in
+    // v0.19.0; nothing reads or writes these any more.
     relayTokenHash: text("relay_token_hash"),
     prevRelayTokenHash: text("prev_relay_token_hash"),
     relayedAt: integer("relayed_at", { mode: "timestamp_ms" }),

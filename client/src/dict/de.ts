@@ -134,10 +134,6 @@ export const deDict: Dict = {
     typing: (name: string) => `${name} schreibt…`,
     reactionUndelivered: (name: string) => `Die Anfrage an ${name} wurde vielleicht nicht zugestellt`,
     resendReaction: "Erneut senden",
-    reactionStatusDispatched: (name: string, attempts: number) => `Anfrage an ${name}: gesendet · Versuch ${attempts}`,
-    reactionStatusRelayed: (name: string, attempts: number) => `Anfrage an ${name}: weitergeleitet · Versuch ${attempts}`,
-    reactionStatusAcknowledged: (name: string, attempts: number) => `Anfrage an ${name}: angenommen (antwortet) · Versuch ${attempts}`,
-    reactionStatusFailed: (name: string, attempts: number) => `Anfrage an ${name}: nicht zugestellt · Versuch ${attempts}`,
     reactionRequested: (names: string) => `${names} wurde um eine Reaktion gebeten`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} erstellt das Symbol von ${target}: ${done}/${total} (${minutes} Min. seit der Anfrage)`,

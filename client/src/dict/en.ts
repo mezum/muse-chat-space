@@ -139,10 +139,6 @@ export const enDict: Dict = {
     typing: (name: string) => `${name} is typing…`,
     reactionUndelivered: (name: string) => `The request to ${name} may not have been delivered`,
     resendReaction: "Resend",
-    reactionStatusDispatched: (name: string, attempts: number) => `Request to ${name}: sent · attempt ${attempts}`,
-    reactionStatusRelayed: (name: string, attempts: number) => `Request to ${name}: relayed · attempt ${attempts}`,
-    reactionStatusAcknowledged: (name: string, attempts: number) => `Request to ${name}: acknowledged (responding) · attempt ${attempts}`,
-    reactionStatusFailed: (name: string, attempts: number) => `Request to ${name}: undelivered · attempt ${attempts}`,
     reactionRequested: (names: string) => `Asked ${names} to react`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} is generating ${target}'s icon: ${done}/${total} (${minutes} min since the request)`,

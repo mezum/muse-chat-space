@@ -1,6 +1,7 @@
 // Pure classification for the partner periodic-check digest.
 //
-// The digest is a complement to dispatch/relay, not a promise of an
+// The digest is how a partner a dispatch cannot reach notices the
+// board; it is not a promise of an
 // immediate reply: each partner schedules checks on their own side
 // and asks the board what is new since their cursor. Keeping the
 // priority rules here (no DB, no viewer) makes them easy to review

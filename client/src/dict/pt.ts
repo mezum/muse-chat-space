@@ -118,10 +118,6 @@ export const ptDict: Dict = {
     typing: (name: string) => `${name} está digitando…`,
     reactionUndelivered: (name: string) => `O pedido para ${name} pode não ter sido entregue`,
     resendReaction: "Reenviar",
-    reactionStatusDispatched: (name: string, attempts: number) => `Pedido para ${name}: enviado · tentativa ${attempts}`,
-    reactionStatusRelayed: (name: string, attempts: number) => `Pedido para ${name}: retransmitido · tentativa ${attempts}`,
-    reactionStatusAcknowledged: (name: string, attempts: number) => `Pedido para ${name}: recebido (respondendo) · tentativa ${attempts}`,
-    reactionStatusFailed: (name: string, attempts: number) => `Pedido para ${name}: não entregue · tentativa ${attempts}`,
     reactionRequested: (names: string) => `Foi pedido a ${names} que reaja`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} está gerando o ícone de ${target}: ${done}/${total} (${minutes} min desde o pedido)`,

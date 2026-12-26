@@ -127,10 +127,6 @@ export const msDict: Dict = {
     typing: (name: string) => `${name} sedang menaip…`,
     reactionUndelivered: (name: string) => `Permintaan kepada ${name} mungkin tidak sampai`,
     resendReaction: "Hantar semula",
-    reactionStatusDispatched: (name: string, attempts: number) => `Permintaan kepada ${name}: dihantar · percubaan ${attempts}`,
-    reactionStatusRelayed: (name: string, attempts: number) => `Permintaan kepada ${name}: disampaikan · percubaan ${attempts}`,
-    reactionStatusAcknowledged: (name: string, attempts: number) => `Permintaan kepada ${name}: diterima (sedang membalas) · percubaan ${attempts}`,
-    reactionStatusFailed: (name: string, attempts: number) => `Permintaan kepada ${name}: tidak sampai · percubaan ${attempts}`,
     reactionRequested: (names: string) => `Telah meminta ${names} memberi reaksi`,
     iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
       `${partner} sedang menjana ikon ${target}: ${done}/${total} (${minutes} minit sejak permintaan)`,
