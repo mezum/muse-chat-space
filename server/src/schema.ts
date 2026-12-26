@@ -114,7 +114,7 @@ export const memberProfiles = sqliteTable(
     // shows a request text to hand over, and this value is what the
     // digest action reports back so a stale schedule can stop.
     partnerCheckFrequency: text("partner_check_frequency", {
-      enum: ["none", "daily", "thrice_daily"],
+      enum: ["none", "every_30m", "every_1h", "every_2h", "every_3h", "every_6h", "thrice_daily", "daily"],
     })
       .notNull()
       .default("daily"),

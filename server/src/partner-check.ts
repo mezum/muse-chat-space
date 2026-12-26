@@ -6,7 +6,19 @@
 // priority rules here (no DB, no viewer) makes them easy to review
 // and test without standing up the whole Space runtime.
 
-export type PartnerCheckFrequency = "none" | "daily" | "thrice_daily";
+export const PARTNER_CHECK_FREQUENCIES = [
+  "none",
+  "every_30m",
+  "every_1h",
+  "every_2h",
+  "every_3h",
+  "every_6h",
+  "thrice_daily",
+  "daily",
+] as const;
+
+export type PartnerCheckFrequency =
+  (typeof PARTNER_CHECK_FREQUENCIES)[number];
 
 export type PartnerCheckPriority = "high" | "medium" | "low";
 

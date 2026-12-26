@@ -3,5 +3,5 @@
 // comes from. Keep TEMPLATE_VERSION in sync with package.json's
 // version (and the top entry of CHANGELOG.md) on every release —
 // the settings menu is how a stale copy gets spotted.
-export const TEMPLATE_VERSION = "0.17.1";
+export const TEMPLATE_VERSION = "0.18.0";
 export const TEMPLATE_URL = "https://github.com/mezum/muse-chat-space";

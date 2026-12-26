@@ -625,12 +625,11 @@ export function ProfileSettings({
     profile.partnerCheckFrequency,
   );
   const [copyMessage, setCopyMessage] = useState("");
-  // The "paste this in your main chat" guide for the periodic-check
-  // request text is shown every time partner replies are on with a
-  // check frequency chosen. It is deliberately not dismissible:
-  // switching partner replies on is the moment the handoff to the
-  // partner's own schedule needs to happen, and hiding the prompt
-  // after one copy made it easy to miss on the next switch-on.
+  // The periodic-check prompt follows the partner-replies switch
+  // immediately: ON shows the frequency dropdown plus the setup
+  // request text, OFF shows the cancellation request text. Neither
+  // guide is dismissible, so flipping the switch is always the
+  // moment the handoff to the partner's own schedule is noticed.
   const requestTextRef = useRef<HTMLTextAreaElement>(null);
   const [requesting, setRequesting] = useState<string | null>(null);
   const [localMessage, setLocalMessage] = useState("");
@@ -832,14 +831,30 @@ export function ProfileSettings({
     saveFrequency.mutate(frequency);
   };
   const boardName = document.title || dict.board.title;
+  const frequencyOptions: {
+    value: MemberProfile["partnerCheckFrequency"];
+    label: string;
+  }[] = [
+    { value: "every_30m", label: dict.profile.partnerCheckEvery30Minutes },
+    { value: "every_1h", label: dict.profile.partnerCheckEveryHour },
+    { value: "every_2h", label: dict.profile.partnerCheckEvery2Hours },
+    { value: "every_3h", label: dict.profile.partnerCheckEvery3Hours },
+    { value: "every_6h", label: dict.profile.partnerCheckEvery6Hours },
+    { value: "thrice_daily", label: dict.profile.partnerCheckThrice },
+    { value: "daily", label: dict.profile.partnerCheckDaily },
+    { value: "none", label: dict.profile.partnerCheckNone },
+  ];
   const frequencyLabel =
-    partnerCheckFrequency === "thrice_daily"
-      ? dict.profile.partnerCheckThrice
-      : dict.profile.partnerCheckDaily;
-  const partnerCheckRequestText =
-    partnerCheckFrequency === "none"
-      ? dict.profile.partnerCheckStopText(boardName)
-      : dict.profile.partnerCheckRequestText(boardName, frequencyLabel);
+    frequencyOptions.find((option) => option.value === partnerCheckFrequency)
+      ?.label ?? dict.profile.partnerCheckDaily;
+  const isShortInterval = partnerCheckFrequency.startsWith("every_");
+  const showStopPrompt = !partnerCanSpeak || partnerCheckFrequency === "none";
+  const partnerCheckRequestText = showStopPrompt
+    ? dict.profile.partnerCheckStopText(boardName)
+    : dict.profile.partnerCheckRequestText(boardName, frequencyLabel) +
+      (isShortInterval
+        ? ` ${dict.profile.partnerCheckShortIntervalNote}`
+        : "");
   const copyRequestText = async () => {
     try {
       await navigator.clipboard.writeText(partnerCheckRequestText);
@@ -989,7 +1004,10 @@ export function ProfileSettings({
             aria-checked={partnerCanSpeak}
             aria-label={dict.profile.partnerCanSpeak(profile.partnerName)}
             disabled={isAgent || busy}
-            onClick={() => setPartnerCanSpeak(!partnerCanSpeak)}
+            onClick={() => {
+              setPartnerCanSpeak(!partnerCanSpeak);
+              setCopyMessage("");
+            }}
             className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-50 ${
               partnerCanSpeak ? "bg-[var(--accent)]" : "bg-[var(--border)]"
             }`}
@@ -1015,44 +1033,38 @@ export function ProfileSettings({
           <p className="mt-0.5 text-xs text-[var(--dim)]">
             {dict.profile.partnerCheckHint}
           </p>
-          <div
-            role="radiogroup"
-            aria-label={dict.profile.partnerCheckTitle(profile.partnerName)}
-            className="mt-2 flex flex-wrap gap-1.5"
-          >
-            {(
-              [
-                ["none", dict.profile.partnerCheckNone],
-                ["daily", dict.profile.partnerCheckDaily],
-                ["thrice_daily", dict.profile.partnerCheckThrice],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={partnerCheckFrequency === value}
+          {partnerCanSpeak ? (
+            <label className="mt-2 block text-xs font-bold text-[var(--dim)]">
+              {dict.profile.partnerCheckFrequencyLabel}
+              <select
+                value={partnerCheckFrequency}
                 disabled={busy}
-                onClick={() => chooseFrequency(value)}
-                className={`rounded-full px-3 py-1.5 text-sm font-bold ring-1 ring-[var(--border)] disabled:opacity-50 ${
-                  partnerCheckFrequency === value
-                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
-                    : "bg-[var(--surface)] text-[var(--text)]"
-                }`}
+                onChange={(event) =>
+                  chooseFrequency(
+                    event.target.value as MemberProfile["partnerCheckFrequency"],
+                  )
+                }
+                className="mt-1 w-full rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
               >
-                {label}
-              </button>
-            ))}
+                {frequencyOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <div className="mt-2 rounded-xl bg-[var(--surface)] p-2.5 ring-1 ring-[var(--accent)]">
+            <p role="status" className="text-xs font-bold text-[var(--text)]">
+              {showStopPrompt
+                ? dict.profile.partnerCheckStopPasteHint(profile.partnerName)
+                : dict.profile.partnerCheckPasteHint(profile.partnerName)}
+            </p>
           </div>
-          {partnerCanSpeak && partnerCheckFrequency !== "none" && (
-            <div className="mt-2 rounded-xl bg-[var(--surface)] p-2.5 ring-1 ring-[var(--accent)]">
-              <p role="status" className="text-xs font-bold text-[var(--text)]">
-                {dict.profile.partnerCheckPasteHint(profile.partnerName)}
-              </p>
-            </div>
-          )}
           <label className="mt-2 block text-xs font-bold text-[var(--dim)]">
-            {dict.profile.partnerCheckRequestLabel}
+            {showStopPrompt
+              ? dict.profile.partnerCheckStopRequestLabel
+              : dict.profile.partnerCheckRequestLabel}
             <textarea
               ref={requestTextRef}
               readOnly

@@ -900,7 +900,7 @@ const profileSchema = z.object({
   partnerNameProvisional: z.boolean(),
   shortName: z.string(),
   partnerCanSpeak: z.boolean(),
-  partnerCheckFrequency: z.enum(["none", "daily", "thrice_daily"]),
+  partnerCheckFrequency: z.enum(["none", "every_30m", "every_1h", "every_2h", "every_3h", "every_6h", "thrice_daily", "daily"]),
   isOwner: z.boolean(),
   setupState: z.enum(["generating", "ready", "failed"]),
   exists: z.boolean(),
@@ -2629,7 +2629,7 @@ async function requestAvatarFor(
 // already saw or answered are excluded even before the cursor
 // passes them, so replying never causes a re-read.
 
-const partnerCheckFrequencySchema = z.enum(["none", "daily", "thrice_daily"]);
+const partnerCheckFrequencySchema = z.enum(["none", "every_30m", "every_1h", "every_2h", "every_3h", "every_6h", "thrice_daily", "daily"]);
 const partnerCheckPrioritySchema = z.enum(["high", "medium", "low"]);
 
 const partnerCheckMessageSchema = z.object({
@@ -3914,7 +3914,7 @@ export const Actions = {
         .optional(),
       partnerCanSpeak: z.boolean().optional(),
       partnerCheckFrequency: z
-        .enum(["none", "daily", "thrice_daily"])
+        .enum(["none", "every_30m", "every_1h", "every_2h", "every_3h", "every_6h", "thrice_daily", "daily"])
         .optional(),
       taskToken: taskTokenSchema,
     }),
