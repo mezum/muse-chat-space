@@ -29,6 +29,7 @@ export const serverDict = {
   // yet (for example, notifying before the owner has ever opened the
   // board).
   fallbackPartnerLabel: "相方",
+  fallbackBoardName: "伝言ボード",
   fallbackOwnerLabel: "オーナー",
   fallbackMemberLabel: "メンバーの誰か",
 

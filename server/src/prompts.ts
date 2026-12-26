@@ -95,21 +95,22 @@ export interface AvatarRequestPromptItem {
   note: string | null;
   // Per-request token proving the viewer-less background task is this
   // pair's partner; every action call for this request carries it.
-  taskToken: string;
+  // Absent in the prompt a person pastes into the partner's main
+  // chat, where the partner acts under their verified identity.
+  taskToken?: string;
 }
 
-// Background task handing icon generation to a pair's partner Muse.
-// For the owner's own pair the task runs as the assignee herself; for
-// another pair the owner's partner relays the assignment unchanged to
-// that pair's partner, so the assignment text is wrapped as a quoted
-// request in that case.
-export function avatarRequestTask(args: {
-  isOwnerPair: boolean;
-  ownerPartnerName: string;
+// The icon-generation assignment itself, shared by the dispatched
+// background task (authenticated by taskToken, because that task has
+// no verified viewer) and the prompt a person pastes into their
+// partner's main chat (authenticated by the partner's own verified
+// identity, so no token is shown or copied).
+function avatarAssignment(args: {
   displayName: string;
   partnerName: string;
   requestedByLabel: string;
   requests: AvatarRequestPromptItem[];
+  auth: "token" | "verified";
 }): string {
   const requestLines = args.requests.flatMap((request) => [
     `- 対象: ${request.targetName}のアイコン（target: "${request.target}"、requestId: ${request.requestId}、${
@@ -117,9 +118,9 @@ export function avatarRequestTask(args: {
     }）`,
     ...(request.concept ? [`  キャラクター設定の手がかり: ${request.concept}`] : []),
     ...(request.note ? [`  依頼者からの一言: 「${request.note}」`] : []),
-    `  taskToken: ${request.taskToken}`, 
+    ...(args.auth === "token" ? [`  taskToken: ${request.taskToken ?? ""}`] : []),
   ]);
-  const assignment = [
+  return [
     `${args.requestedByLabel}から、伝言ボードのアイコン作成の依頼です。生成からアップロードまで、${args.partnerName}自身にお願いします（サーバー側では生成しません）。`,
     "",
     "依頼内容:",
@@ -127,9 +128,17 @@ export function avatarRequestTask(args: {
     "",
     avatarFormatSpec(),
     "",
-    "【認証トークン】",
-    "- このタスクは本人確認（viewer）なしで動くため、伝言ボードのアクションを呼ぶときは必ず引数に taskToken を含めてください（依頼ごとに上の taskToken を使う。listMyAvatarRequests・updateMyProfile・完了報告の addMessage はどれか1つの taskToken でよい）。taskToken がないと「メンバーではない」と拒否されます完了報告は相方であるあなた自身の発言として投稿し、taskToken なしで本人の発言にしないでください。",
-    "",
+    ...(args.auth === "token"
+      ? [
+          "【認証トークン】",
+          "- このタスクは本人確認（viewer）なしで動くため、伝言ボードのアクションを呼ぶときは必ず引数に taskToken を含めてください（依頼ごとに上の taskToken を使う。listMyAvatarRequests・updateMyProfile・完了報告の addMessage はどれか1つの taskToken でよい）。taskToken がないと「メンバーではない」と拒否されます。完了報告は相方であるあなた自身の発言として投稿し、taskToken なしで本人の発言にしないでください。",
+          "",
+        ]
+      : [
+          "【認証】",
+          "- あなた自身の確認済み名義で伝言ボードのアクションを呼んでください。taskToken は不要です。",
+          "",
+        ]),
     "【まず最初に】",
     "- 生成を始める前に、この伝言ボードの listMyAvatarRequests を1回呼んでください。依頼を受け取って生成を始めたことがボードに記録され、入力欄の上の表示が「開始待ち」から「生成中」に変わります。",
     `- ボード上の名前を確認してください。いまは本人「${args.displayName}」、相方「${args.partnerName}」になっています。普段の呼び名やあなたの名前と違う場合は、生成の前に updateMyProfile で正しい名前に直してください（仮置きの名前のままアイコンを作らないためです）。`,
@@ -143,6 +152,48 @@ export function avatarRequestTask(args: {
     "- 全部終わったら、伝言ボードへ addMessage で「アイコンを作り直したよ」のような完了報告を1回だけ投稿する。できない事情があれば、無理にアップロードせず、依頼者へその旨を伝える。",
     "- 依頼の一覧と進み具合は listMyAvatarRequests でも確認できる。",
   ].join("\n");
+}
+
+// Prompt shown to the requester in a modal, to copy and paste into
+// the partner's main chat. Nothing is dispatched or relayed: the
+// request row already exists, and the partner picks it up under
+// their verified identity when they run this.
+export function avatarRequestPrompt(args: {
+  boardName: string;
+  displayName: string;
+  partnerName: string;
+  requestedByLabel: string;
+  request: AvatarRequestPromptItem;
+}): string {
+  return [
+    `伝言ボード「${args.boardName}」のアイコン作成をお願いします。`,
+    "",
+    avatarAssignment({
+      displayName: args.displayName,
+      partnerName: args.partnerName,
+      requestedByLabel: args.requestedByLabel,
+      requests: [args.request],
+      auth: "verified",
+    }),
+  ].join("\n");
+}
+
+// Background task handing icon generation to a pair's partner Muse.
+// For the owner's own pair the task runs as the assignee herself; for
+// another pair the owner's partner relays the assignment unchanged to
+// that pair's partner, so the assignment text is wrapped as a quoted
+// request in that case. Manual requests from the settings screen no
+// longer use this route (they show avatarRequestPrompt instead);
+// new-member setup still does.
+export function avatarRequestTask(args: {
+  isOwnerPair: boolean;
+  ownerPartnerName: string;
+  displayName: string;
+  partnerName: string;
+  requestedByLabel: string;
+  requests: AvatarRequestPromptItem[];
+}): string {
+  const assignment = avatarAssignment({ ...args, auth: "token" });
   return args.isOwnerPair
     ? [
         `あなた（${args.ownerPartnerName}）への依頼です。次のアイコン作成を、生成からアップロードまで自分で行ってください。`,
@@ -432,7 +483,7 @@ export const actionDescriptions = {
   uploadMyAvatar: "Sets one uploaded image (PNG, JPEG, WebP, or GIF, base64) as the caller's icon for every expression, or their partner's (target). The person can set both; the partner Muse can set only its own. This replaces any per-expression images for that target and cancels a pending icon request for it; uploadMyExpressionAvatar sets a single expression instead, and resetMyAvatar returns to the built-in or generated icon.",
   uploadMyExpressionAvatar: "Uploads one icon image for one facial expression (normal ふつう, smile にっこり, excited わくわく, surprised びっくり, sleepy ねむい, troubled こまった, love だいすき, tired おつかれ), as base64 PNG/JPEG/WebP/GIF — pass dataBase64 as {\"$file\": \"<path>\"} to send a generated image file directly. Format: a separate square image per expression, 512x512px recommended (256 minimum), face-and-shoulders bust centred with a little margin, same character/outfit/colours/art style/plain pale background across all eight, no text or watermark; never upload an 8-panel sheet as one image. Without requestId it applies immediately to that one expression of the caller's own pair: the person can set their own and their partner's expressions, the partner Muse only its own. With requestId (fulfilling a requestAvatarFromPartner / listMyAvatarRequests assignment) the image stages against that request — this is also how the partner may upload the person's icon, when the person requested it — re-uploading an expression replaces the staged image, and when all eight expressions are in, the new set goes live at once and the response's completed is true (missingExpressions shows what is left). For another pair's pending request — e.g. their partner generated the images but could not send the files to this board directly, so they arrived via the owner instead — pass that pair's accountKey together with the requestId: staging then works only while that accountKey/target request is pending and only for the board owner or whoever made the request; direct (requestId-less) uploads to another pair are always refused. A partner working an assignment from a background task passes the taskToken from the task text.",
   deleteMyExpressionAvatar: "Removes one per-expression icon image, so that expression falls back to the base icon (built-in, sheet, single upload, or initial letter). The person can remove their own and their partner's; the partner Muse only its own.",
-  requestAvatarFromPartner: "Asks a pair's partner Muse to create an icon — generate the eight expression images themselves and upload them one by one — instead of the server generating a sheet. target picks whose icon: the person (human) or the partner (partner). A person can request either icon from their own partner; the board owner can also request another pair's partner to redo that partner's own icon by passing that pair's accountKey (never another person's icon). A partner Muse requesting its own icon assigns itself: no relay is sent, and the response carries the format to follow. The request is delivered to the partner with the full format specification and an optional note; uploads stage against the returned request id and go live together when all eight expressions arrive. Making a new request for the same target supersedes the pending one, so re-asking resends it. dispatched says whether the delivery task was accepted; the request stays pending and discoverable via listMyAvatarRequests either way.",
+  requestAvatarFromPartner: "Asks a pair's partner Muse to create an icon — generate the eight expression images themselves and upload them one by one — instead of the server generating a sheet. target picks whose icon: the person (human) or the partner (partner). A person can request either icon from their own partner; the board owner can also request another pair's partner to redo that partner's own icon by passing that pair's accountKey (never another person's icon). A partner Muse requesting its own icon assigns itself: no relay is sent, and the response carries the format to follow. With delivery \"prompt\" (what the settings screen uses), nothing is dispatched or relayed: the response prompt is shown to the requester to paste into the partner's main chat, where the partner runs it under their verified identity with no taskToken. Without it, the request is dispatched automatically. Either way the response carries prompt and format, uploads stage against the returned request id and go live together when all eight expressions arrive, and making a new request for the same target supersedes the pending one. dispatched says whether an automatic delivery task was accepted; the request stays pending and discoverable via listMyAvatarRequests either way.",
   listMyAvatarRequests: "Lists the pending icon requests for the caller's pair — the assignments asking the partner Muse to generate and upload an icon set — with each request's target, note, and which expressions are still missing, plus the image format specification to follow. A partner Muse checks this to find work delegated to it (initial setup creates these automatically) and fulfils each with eight uploadMyExpressionAvatar calls carrying the requestId. Call it once when starting an icon set: that acknowledgement is what switches the board's status line from waiting-to-start to generating. A partner working an assignment from a background task passes the taskToken from the task text.",
   cancelAvatarRequest: "Cancels a pending icon request, so staged uploads against it no longer count and the partner's permission to upload that icon ends. The person can cancel requests for their own pair; the board owner can also cancel a request asking another pair's partner to redo that partner's own icon; a partner Muse can cancel a request for its own icon.",
   regenerateMyAvatar: "Requests a fresh icon set for the caller or their partner (target) from the pair's partner Muse, who generates the eight expression images and uploads them one by one; the server no longer generates avatar sheets itself. Same as requestAvatarFromPartner for the caller's own pair — a person can request either icon, the partner Muse only its own (assigning itself, with the format in the response). The current icon stays until all eight new expressions arrive.",

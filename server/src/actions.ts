@@ -33,6 +33,7 @@ import {
   EXPRESSION_KEYS,
   actionDescriptions,
   avatarFormatSpec,
+  avatarRequestPrompt,
   avatarRequestTask,
   boardUpdateTask,
   messageDispatchTask,
@@ -1052,6 +1053,7 @@ async function insertAvatarRequest(
     note: string | null;
     requestedByKey: string;
     requestedByLabel: string;
+    deliveryMode?: "dispatch" | "prompt";
   },
 ): Promise<AvatarRequestRow> {
   const db = ctx.db<typeof schema>();
@@ -1082,6 +1084,7 @@ async function insertAvatarRequest(
       note: args.note,
       requestedByKey: args.requestedByKey,
       requestedByLabel: args.requestedByLabel,
+      deliveryMode: args.deliveryMode ?? "dispatch",
     })
     .returning();
   if (!inserted) throw messageError("error.avatar_request_create_failed");
@@ -1178,7 +1181,15 @@ async function redispatchStalledAvatarRequests(
     const pending = await db
       .select()
       .from(schema.avatarRequests)
-      .where(eq(schema.avatarRequests.status, "pending"));
+      .where(
+        and(
+          eq(schema.avatarRequests.status, "pending"),
+          // Prompt-mode requests are handed to the partner by the
+          // requester pasting the prompt into the main chat; the
+          // watchdog must never dispatch or relay them later.
+          eq(schema.avatarRequests.deliveryMode, "dispatch"),
+        ),
+      );
     if (pending.length === 0) return;
     const now = Date.now();
     const stalled = pending.filter((r) => {
@@ -2530,8 +2541,19 @@ function upsertLiveExpression(
 async function requestAvatarFor(
   ctx: Ctx,
   me: Identity,
-  args: { accountKey?: string; target: AvatarTarget; note: string | null },
-): Promise<{ profile: ProfileData; request: AvatarRequestRow; dispatched: boolean }> {
+  args: {
+    accountKey?: string;
+    target: AvatarTarget;
+    note: string | null;
+    delivery?: "dispatch" | "prompt";
+    boardName?: string;
+  },
+): Promise<{
+  profile: ProfileData;
+  request: AvatarRequestRow;
+  dispatched: boolean;
+  prompt: string;
+}> {
   if (!me.profile || !me.accountKey) throw messageError("error.profile_not_found");
   const accountKey = args.accountKey ?? me.accountKey;
   let profile: ProfileData;
@@ -2562,9 +2584,29 @@ async function requestAvatarFor(
     note: args.note,
     requestedByKey: me.key,
     requestedByLabel: me.label,
+    deliveryMode: args.delivery ?? "dispatch",
+  });
+  const prompt = avatarRequestPrompt({
+    boardName: args.boardName?.trim() || serverDict.fallbackBoardName,
+    displayName: profile.displayName,
+    partnerName: profile.partnerName,
+    requestedByLabel: me.label,
+    request: {
+      targetName: args.target === "human" ? profile.displayName : profile.partnerName,
+      target: args.target,
+      requestId: request.id,
+      kind: request.kind,
+      concept:
+        args.target === "human" ? profile.avatarConcept : profile.partnerAvatarConcept,
+      note: request.note,
+    },
   });
   let dispatched = false;
-  if (me.isAgent) {
+  if (args.delivery === "prompt" && !me.isAgent) {
+    // Shown to the requester in a modal to paste into the partner's
+    // main chat. Nothing is dispatched or relayed, and the watchdog
+    // leaves prompt-mode requests alone.
+  } else if (me.isAgent) {
     // Self-assignment: the partner is right here, so the request is
     // delivered and acknowledged at once (the format is in the
     // response); dispatched stays false, as no relay was sent.
@@ -2578,7 +2620,7 @@ async function requestAvatarFor(
   } else {
     dispatched = await dispatchAvatarRequests(ctx, profile, [request], me.label);
   }
-  return { profile, request, dispatched };
+  return { profile, request, dispatched, prompt };
 }
 
 // --- Partner periodic check ----------------------------------------------
@@ -4193,25 +4235,34 @@ export const Actions = {
         .trim()
         .max(500, encodeMessage("validation.note_too_long", { limit: 500 }))
         .optional(),
+      // "prompt": create the request and return a prompt for the
+      // requester to paste into the partner's main chat; nothing is
+      // dispatched or relayed. Default keeps the automatic dispatch.
+      delivery: z.enum(["dispatch", "prompt"]).optional(),
+      boardName: z.string().trim().max(100).optional(),
     }),
     response: z.object({
       profile: profileSchema,
       request: avatarRequestSchema,
       dispatched: z.boolean(),
       format: z.string(),
+      prompt: z.string(),
     }),
     async handler(ctx, args) {
       const me = await requireProfileManager(ctx);
-      const { profile, request, dispatched } = await requestAvatarFor(ctx, me, {
+      const { profile, request, dispatched, prompt } = await requestAvatarFor(ctx, me, {
         accountKey: args.accountKey,
         target: args.target,
         note: args.note?.trim() ? args.note.trim() : null,
+        delivery: args.delivery,
+        boardName: args.boardName,
       });
       return {
         profile: await publicProfile(ctx, profile),
         request: await publicAvatarRequest(ctx, request),
         dispatched,
         format: avatarFormatSpec(),
+        prompt,
       };
     },
   }),
@@ -4297,24 +4348,33 @@ export const Actions = {
         .trim()
         .max(500, encodeMessage("validation.note_too_long", { limit: 500 }))
         .optional(),
+      // "prompt": create the request and return a prompt for the
+      // requester to paste into the partner's main chat; nothing is
+      // dispatched or relayed. Default keeps the automatic dispatch.
+      delivery: z.enum(["dispatch", "prompt"]).optional(),
+      boardName: z.string().trim().max(100).optional(),
     }),
     response: z.object({
       profile: profileSchema,
       request: avatarRequestSchema,
       dispatched: z.boolean(),
       format: z.string(),
+      prompt: z.string(),
     }),
     async handler(ctx, args) {
       const me = await requireProfileManager(ctx);
-      const { profile, request, dispatched } = await requestAvatarFor(ctx, me, {
+      const { profile, request, dispatched, prompt } = await requestAvatarFor(ctx, me, {
         target: args.target,
         note: args.note?.trim() ? args.note.trim() : null,
+        delivery: args.delivery,
+        boardName: args.boardName,
       });
       return {
         profile: await publicProfile(ctx, profile),
         request: await publicAvatarRequest(ctx, request),
         dispatched,
         format: avatarFormatSpec(),
+        prompt,
       };
     },
   }),

@@ -39,7 +39,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { bytesToBase64 } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import { Copy, ImagePlus, Pencil, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { Copy, FileText, ImagePlus, Pencil, RotateCcw, Trash2, X } from "lucide-react";
 import type { Actions } from "../../server/src/actions";
 import { api } from "./api";
 import {
@@ -222,9 +222,6 @@ function PersonCard({
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [popupOpen]);
   const inputId = `profile-name-${title}`;
-  const hasIcon =
-    avatar.kind !== "none" ||
-    EXPRESSIONS.some((e) => avatar.expressionUrls[e.key] !== null);
   return (
     <section aria-label={title} className="rounded-2xl bg-[var(--surface-alt)] p-3">
       {/* Directly under the profile screen: only the normal-expression
@@ -442,12 +439,10 @@ function PersonCard({
                   onClick={() => onRequest(note.trim())}
                   className="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-[var(--accent)] px-3 py-2 text-sm font-black text-[var(--on-accent)] disabled:opacity-50"
                 >
-                  <Send size={14} aria-hidden />
+                  <FileText size={14} aria-hidden />
                   {requesting
-                    ? dict.common.requesting
-                    : hasIcon
-                      ? dict.profile.requestRemake(requesterPartnerName)
-                      : dict.profile.requestInitial(requesterPartnerName)}
+                    ? dict.profile.requestPromptLoading
+                    : dict.profile.requestShowPrompt}
                 </button>
               </div>
             )}
@@ -643,6 +638,17 @@ export function ProfileSettings({
   // cancellation (or the other way round).
   const requestTextRef = useRef<HTMLSpanElement>(null);
   const [requesting, setRequesting] = useState<string | null>(null);
+  // Icon-request prompt modal: opens the moment the button is
+  // pressed (loading first), then shows the prompt to copy into the
+  // partner's main chat. Nothing is sent from the board itself.
+  const [promptModal, setPromptModal] = useState<{
+    partnerName: string;
+    targetName: string;
+    text: string | null;
+    error: string;
+  } | null>(null);
+  const [promptCopyMessage, setPromptCopyMessage] = useState("");
+  const promptTextRef = useRef<HTMLSpanElement>(null);
   const [localMessage, setLocalMessage] = useState("");
   // Another pair's pending request the owner is staging uploads for.
   // Only which pair/target is remembered: the request itself (its id
@@ -700,6 +706,20 @@ export function ProfileSettings({
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+
+  // Escape closes only the prompt modal, not the settings behind it.
+  useEffect(() => {
+    if (!promptModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && (promptModal.text || promptModal.error)) {
+        event.preventDefault();
+        event.stopPropagation();
+        setPromptModal(null);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [promptModal]);
 
   const save = useMutation({
     mutationFn: () =>
@@ -788,25 +808,64 @@ export function ProfileSettings({
       accountKey?: string;
       note?: string;
       partnerName: string;
+      targetName: string;
     }) =>
       api.requestAvatarFromPartner({
         target: args.target,
         accountKey: args.accountKey,
         note: args.note ? args.note : undefined,
+        delivery: "prompt",
+        boardName: document.title || dict.board.title,
       }),
-    onMutate: (args) => setRequesting(args.accountKey ?? args.target),
-    onSuccess: (result, args) =>
-      setLocalMessage(
-        result.dispatched
-          ? dict.profile.requestSent(args.partnerName)
-          : dict.profile.requestSaved(args.partnerName),
-      ),
-    onError: showError,
+    onMutate: (args) => {
+      setRequesting(args.accountKey ?? args.target);
+      setPromptCopyMessage("");
+      setPromptModal({
+        partnerName: args.partnerName,
+        targetName: args.targetName,
+        text: null,
+        error: "",
+      });
+    },
+    onSuccess: (result, args) => {
+      setPromptModal({
+        partnerName: args.partnerName,
+        targetName: args.targetName,
+        text: result.prompt,
+        error: "",
+      });
+      setLocalMessage(dict.profile.requestSaved(args.partnerName));
+    },
+    onError: (error, args) => {
+      showError(error);
+      setPromptModal({
+        partnerName: args.partnerName,
+        targetName: args.targetName,
+        text: null,
+        error: dict.common.genericError,
+      });
+    },
     onSettled: () => {
       setRequesting(null);
       invalidate();
     },
   });
+  const copyPromptText = async () => {
+    if (!promptModal?.text) return;
+    try {
+      await navigator.clipboard.writeText(promptModal.text);
+      setPromptCopyMessage(dict.profile.requestPromptCopied);
+    } catch {
+      const selection = window.getSelection();
+      if (selection && promptTextRef.current) {
+        const range = document.createRange();
+        range.selectNodeContents(promptTextRef.current);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      setPromptCopyMessage(dict.profile.requestPromptCopyFailed);
+    }
+  };
 
   const cancelRequest = useMutation({
     mutationFn: (requestId: number) => api.cancelAvatarRequest({ requestId }),
@@ -1013,6 +1072,7 @@ export function ProfileSettings({
                 target: "human",
                 note,
                 partnerName: profile.partnerName,
+                targetName: profile.displayName,
               })
             }
             onCancelRequest={(requestId) => cancelRequest.mutate(requestId)}
@@ -1045,6 +1105,7 @@ export function ProfileSettings({
                 target: "partner",
                 note,
                 partnerName: profile.partnerName,
+                targetName: profile.partnerName,
               })
             }
             onCancelRequest={(requestId) => cancelRequest.mutate(requestId)}
@@ -1402,14 +1463,15 @@ export function ProfileSettings({
                         target: "partner",
                         accountKey: member.accountKey,
                         partnerName: member.partnerName,
+                        targetName: member.partnerName,
                       })
                     }
                     className="mt-1.5 flex items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
                   >
-                    <Send size={13} aria-hidden />
+                    <FileText size={13} aria-hidden />
                     {requesting === member.accountKey
-                      ? dict.common.requesting
-                      : dict.profile.requestPartnerIconRemake(member.partnerName)}
+                      ? dict.profile.requestPromptLoading
+                      : dict.profile.requestShowPrompt}
                   </button>
                 )}
             </li>
@@ -1418,6 +1480,80 @@ export function ProfileSettings({
           </>
         )}
       </div>
+      {promptModal && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-[var(--overlay-strong)] sm:items-center"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && promptModal.text) {
+              setPromptModal(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={dict.profile.requestPromptTitle(promptModal.targetName)}
+            className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="min-w-0 font-display text-base font-black text-[var(--text)]">
+                {dict.profile.requestPromptTitle(promptModal.targetName)}
+              </h3>
+              <button
+                type="button"
+                autoFocus
+                disabled={!promptModal.text && !promptModal.error}
+                aria-label={dict.common.close}
+                onClick={() => setPromptModal(null)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)] disabled:opacity-50"
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
+            <p className="mt-1 text-sm text-[var(--dim)]">
+              {dict.profile.requestPromptHint(promptModal.partnerName)}
+            </p>
+            {promptModal.error ? (
+              <p role="alert" className="mt-3 text-sm font-bold text-[var(--text)]">
+                {promptModal.error}
+              </p>
+            ) : promptModal.text ? (
+              <div className="mt-3 max-h-[55dvh] overflow-y-auto rounded-xl bg-[var(--surface-alt)] p-3 text-xs leading-relaxed text-[var(--text)] ring-1 ring-[var(--border)]">
+                <button
+                  type="button"
+                  onClick={copyPromptText}
+                  className="float-right mb-1 ml-2 flex select-none items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-black text-[var(--on-accent)] shadow"
+                >
+                  <Copy size={13} aria-hidden />
+                  {dict.profile.requestPromptCopy}
+                </button>
+                <span ref={promptTextRef} className="whitespace-pre-wrap break-words">
+                  {promptModal.text}
+                </span>
+                <div className="clear-both" />
+              </div>
+            ) : (
+              <p role="status" className="mt-3 text-sm font-bold text-[var(--text)]">
+                {dict.profile.requestPromptLoading}
+              </p>
+            )}
+            {promptCopyMessage && (
+              <p role="status" className="mt-2 text-xs font-bold text-[var(--text)]">
+                {promptCopyMessage}
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={!promptModal.text && !promptModal.error}
+              onClick={() => setPromptModal(null)}
+              className="mt-3 w-full rounded-full bg-[var(--surface-alt)] px-5 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
+            >
+              {dict.common.close}
+            </button>
+          </div>
+        </div>
+      )}
       {view === "members" &&
         staged &&
         stagedMember &&

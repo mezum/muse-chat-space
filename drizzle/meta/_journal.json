@@ -71,6 +71,13 @@
       "when": 1798262492133,
       "tag": "0010_partner_periodic_check",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798350000000,
+      "tag": "0011_avatar_request_delivery",
+      "breakpoints": true
     }
   ]
 }

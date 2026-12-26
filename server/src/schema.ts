@@ -307,6 +307,13 @@ export const avatarRequests = sqliteTable(
     // Optional word from the requester (a correction, a wish) carried
     // to the partner with the format specification.
     note: text("note"),
+    // "dispatch": the assignment task is sent automatically (new-member
+    // setup, API callers). "prompt": the requester is shown a prompt to
+    // paste into the partner's main chat, so nothing is sent or relayed
+    // and the stall watchdog must not dispatch it later.
+    deliveryMode: text("delivery_mode", { enum: ["dispatch", "prompt"] })
+      .notNull()
+      .default("dispatch"),
     requestedByKey: text("requested_by_key").notNull(),
     requestedByLabel: text("requested_by_label").notNull(),
     // When the assignment task was accepted for delivery to the partner
