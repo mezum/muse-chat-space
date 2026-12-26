@@ -69,6 +69,7 @@ export const MESSAGE_CODES = [
   "error.other_avatar_request_cancel_forbidden",
   "error.avatar_request_cancel_failed",
   "error.avatar_reset_failed",
+  "error.force_reset_other_only",
   "error.partner_activity_self_only",
   "error.update_owner_only",
   "error.update_dispatch_failed",

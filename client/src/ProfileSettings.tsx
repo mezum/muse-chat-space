@@ -17,10 +17,11 @@
 // opening this itself, can change only its own name and icon. The
 // member-list popup lists everyone on the board, so a newly added
 // member (and their
-// partner) is visible here — the owner can ask another pair's partner
-// to redo that partner's own icon from the list, and stage uploads
-// against another pair's pending request on their behalf (for images
-// that pair's partner generated but could not upload directly).
+// partner) is visible here. Another pair's icon is theirs alone: the
+// only operation offered on it, per speaker, is forcing it back to
+// the default, confirmed in a dialog that names that speaker. No
+// upload, expression replacement, unify, or generation request/prompt
+// for another pair exists here or on the server.
 //
 // Icon-request progress shows as one status only — 初期状態 / 依頼中 /
 // 生成中: m/8 / 差替中 / 差替済 (see iconStatus) — with no counts,
@@ -31,9 +32,7 @@
 // no extra periodic fetch is added here. Everything typed or opened
 // here (name drafts, the correction note, popup open state, scroll
 // position) is local state/DOM that a refetch re-renders in place
-// rather than remounting, so a status update never resets it. The
-// staged-upload popup likewise derives its status from the live
-// member data on every render, never a snapshot from when it opened.
+// rather than remounting, so a status update never resets it.
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -464,137 +463,6 @@ function PersonCard({
   );
 }
 
-// The board owner (or whoever made the request) staging another pair's
-// requested icon set on their behalf — for when that pair's partner
-// generated the eight images but could not upload them directly, so
-// the files came here instead. Uploads stage against the pending
-// request and go live together when all eight are in; nothing here can
-// change the other pair's icon directly.
-function StagedUploadPopup({
-  name,
-  avatar,
-  status,
-  canUpload,
-  busy,
-  statusMessage,
-  onUploadExpression,
-  onClose,
-}: {
-  name: string;
-  avatar: AvatarInfo;
-  // The one status, derived from the live member data on every render
-  // (the board poll refreshes it), never a snapshot from when the
-  // popup opened — uploads arriving from the partner move it, and
-  // completion/cancellation ends the popup's upload buttons.
-  status: string;
-  canUpload: boolean;
-  busy: boolean;
-  statusMessage: string;
-  onUploadExpression: (file: File, expression: Expression) => void;
-  onClose: () => void;
-}) {
-  const expressionFileRef = useRef<HTMLInputElement>(null);
-  const pendingExpression = useRef<Expression>("normal");
-  // Escape closes only this popup, not the settings screen behind it.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose]);
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--overlay-strong)] sm:items-center"
-      role="presentation"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={dict.profile.proxyUploadLabel(name)}
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar label={name} size={44} avatar={avatar} />
-            <div className="min-w-0">
-              <h3 className="truncate font-display text-base font-black text-[var(--text)]">
-                {dict.profile.proxyUploadTitle(name)}
-              </h3>
-              <p className="mt-0.5 text-xs text-[var(--dim)]">
-                {dict.profile.proxyUploadHint}
-              </p>
-              <p role="status" className="mt-0.5 text-xs font-bold text-[var(--text)]">
-                {status}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            autoFocus
-            aria-label={dict.profile.closeProxyUpload}
-            onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)]"
-          >
-            <X size={16} aria-hidden />
-          </button>
-        </div>
-
-        <input
-          ref={expressionFileRef}
-          type="file"
-          accept="image/*"
-          aria-label={dict.profile.chooseProxyImage(name)}
-          className="sr-only"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) onUploadExpression(file, pendingExpression.current);
-          }}
-        />
-
-        <div className="mt-3 grid grid-cols-4 gap-2">
-          {EXPRESSIONS.map((e) => (
-            <button
-              key={e.key}
-              type="button"
-              disabled={busy || !canUpload}
-              aria-label={dict.profile.uploadProxyExpression(name, e.label)}
-              onClick={() => {
-                pendingExpression.current = e.key;
-                expressionFileRef.current?.click();
-              }}
-              className="flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2 ring-1 ring-[var(--border)] hover:bg-[var(--surface-alt)] disabled:opacity-60"
-            >
-              <Avatar label={name} expression={e.key} size={52} avatar={avatar} />
-              <span className="text-xs font-bold text-[var(--text)]">{e.label}</span>
-              <ImagePlus size={11} aria-hidden className="text-[var(--dim)]" />
-            </button>
-          ))}
-        </div>
-
-        <p role="status" className="mt-3 min-h-5 px-1 text-sm font-bold text-[var(--text)]">
-          {busy ? dict.common.processing : statusMessage}
-        </p>
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-1 w-full rounded-full bg-[var(--surface-alt)] px-5 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)]"
-        >
-          {dict.common.close}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function ProfileSettings({
   view,
   profile,
@@ -650,24 +518,13 @@ export function ProfileSettings({
   const [promptCopyMessage, setPromptCopyMessage] = useState("");
   const promptTextRef = useRef<HTMLSpanElement>(null);
   const [localMessage, setLocalMessage] = useState("");
-  // Another pair's pending request the owner is staging uploads for.
-  // Only which pair/target is remembered: the request itself (its id
-  // and status) is read live from `members` on every render, so
-  // uploads arriving from that pair's partner — or the set
-  // completing, being cancelled, or being superseded by a fresh
-  // request — show up in the open popup instead of a stale snapshot.
-  const [staged, setStaged] = useState<{
+  // Another pair's speaker awaiting force-reset confirmation. The
+  // dialog names them, so a mis-tap cannot reset the wrong icon.
+  const [forceResetTarget, setForceResetTarget] = useState<{
     accountKey: string;
     target: "human" | "partner";
+    name: string;
   } | null>(null);
-  const stagedMember = staged
-    ? members.find((m) => m.accountKey === staged.accountKey)
-    : undefined;
-  const stagedRequest = stagedMember
-    ? staged?.target === "human"
-      ? stagedMember.humanAvatarRequest
-      : stagedMember.partnerAvatarRequest
-    : null;
   const showError = (error: unknown) => {
     const message = error instanceof Error ? error.message : "";
     setLocalMessage(
@@ -769,31 +626,6 @@ export function ProfileSettings({
     onSettled: invalidate,
   });
 
-  const uploadStagedExpression = useMutation({
-    mutationFn: async (args: { expression: Expression; file: File }) => {
-      if (!staged || stagedRequest?.status !== "pending") {
-        throw new Error(dict.profile.requestNotFound);
-      }
-      const prepared = await prepareAvatarFile(args.file);
-      return api.uploadMyExpressionAvatar({
-        target: staged.target,
-        expression: args.expression,
-        accountKey: staged.accountKey,
-        // The live request id, so a superseding fresh request is the
-        // one staged against, not the id from when the popup opened.
-        requestId: stagedRequest.id,
-        ...prepared,
-      });
-    },
-    onSuccess: () => {
-      // No progress snapshot to update: invalidating the board brings
-      // the new status into the popup from the member data.
-      setLocalMessage(dict.profile.proxyAccepted);
-    },
-    onError: showError,
-    onSettled: invalidate,
-  });
-
   const deleteExpression = useMutation({
     mutationFn: (args: { target: "human" | "partner"; expression: Expression }) =>
       api.deleteMyExpressionAvatar(args),
@@ -805,20 +637,18 @@ export function ProfileSettings({
   const requestAvatar = useMutation({
     mutationFn: (args: {
       target: "human" | "partner";
-      accountKey?: string;
       note?: string;
       partnerName: string;
       targetName: string;
     }) =>
       api.requestAvatarFromPartner({
         target: args.target,
-        accountKey: args.accountKey,
         note: args.note ? args.note : undefined,
         delivery: "prompt",
         boardName: document.title || dict.board.title,
       }),
     onMutate: (args) => {
-      setRequesting(args.accountKey ?? args.target);
+      setRequesting(args.target);
       setPromptCopyMessage("");
       setPromptModal({
         partnerName: args.partnerName,
@@ -878,6 +708,26 @@ export function ProfileSettings({
     mutationFn: (target: "human" | "partner") => api.resetMyAvatar({ target }),
     onSuccess: () => setLocalMessage(dict.profile.iconReset),
     onError: showError,
+    onSettled: invalidate,
+  });
+
+  // The only operation on another pair's icon: force one speaker back
+  // to the default, after the confirmation dialog naming them.
+  const forceReset = useMutation({
+    mutationFn: (args: {
+      accountKey: string;
+      target: "human" | "partner";
+      name: string;
+    }) =>
+      api.forceResetAvatar({ accountKey: args.accountKey, target: args.target }),
+    onSuccess: (_result, args) => {
+      setForceResetTarget(null);
+      setLocalMessage(dict.profile.forceResetDone(args.name));
+    },
+    onError: (error) => {
+      setForceResetTarget(null);
+      showError(error);
+    },
     onSettled: invalidate,
   });
 
@@ -985,11 +835,11 @@ export function ProfileSettings({
     savePartnerCanSpeak.isPending ||
     upload.isPending ||
     uploadExpression.isPending ||
-    uploadStagedExpression.isPending ||
     deleteExpression.isPending ||
     requestAvatar.isPending ||
     cancelRequest.isPending ||
-    reset.isPending;
+    reset.isPending ||
+    forceReset.isPending;
   const namesValid =
     partnerDraft.trim().length > 0 && (isAgent || displayDraft.trim().length > 0);
 
@@ -1422,58 +1272,33 @@ export function ProfileSettings({
                   ),
                 )}
               </p>
-              {profile.isOwner &&
+              {!isAgent &&
                 member.accountKey !== profile.accountKey &&
                 (
                   [
-                    { target: "human" as const, name: member.displayName, request: member.humanAvatarRequest },
-                    { target: "partner" as const, name: partnerDisplayName(member), request: member.partnerAvatarRequest },
+                    { target: "human" as const, name: member.displayName },
+                    { target: "partner" as const, name: partnerDisplayName(member) },
                   ] as const
-                )
-                  .filter((entry) => entry.request?.status === "pending")
-                  .map((entry) => (
-                    <button
-                      key={entry.target}
-                      type="button"
-                      disabled={busy}
-                      aria-label={dict.profile.proxyUploadLabel(entry.name)}
-                      onClick={() => {
-                        setLocalMessage("");
-                        setStaged({
-                          accountKey: member.accountKey,
-                          target: entry.target,
-                        });
-                      }}
-                      className="mt-1.5 mr-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
-                    >
-                      <ImagePlus size={13} aria-hidden />
-                      {dict.profile.proxyUploadTitle(entry.name)}
-                    </button>
-                  ))}
-              {!isAgent &&
-                profile.isOwner &&
-                member.accountKey !== profile.accountKey &&
-                member.partnerCanSpeak && (
+                ).map((entry) => (
                   <button
+                    key={entry.target}
                     type="button"
                     disabled={busy}
-                    aria-label={dict.profile.requestPartnerRemake(member.partnerName)}
-                    onClick={() =>
-                      requestAvatar.mutate({
-                        target: "partner",
+                    aria-label={dict.profile.forceResetIcon(entry.name)}
+                    onClick={() => {
+                      setLocalMessage("");
+                      setForceResetTarget({
                         accountKey: member.accountKey,
-                        partnerName: member.partnerName,
-                        targetName: member.partnerName,
-                      })
-                    }
-                    className="mt-1.5 flex items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
+                        target: entry.target,
+                        name: entry.name,
+                      });
+                    }}
+                    className="mt-1.5 mr-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
                   >
-                    <FileText size={13} aria-hidden />
-                    {requesting === member.accountKey
-                      ? dict.profile.requestPromptLoading
-                      : dict.profile.requestShowPrompt}
+                    <RotateCcw size={13} aria-hidden />
+                    {dict.profile.forceResetIcon(entry.name)}
                   </button>
-                )}
+                ))}
             </li>
           ))}
         </ul>
@@ -1554,33 +1379,47 @@ export function ProfileSettings({
           </div>
         </div>
       )}
-      {view === "members" &&
-        staged &&
-        stagedMember &&
-        (() => {
-          const avatar =
-            staged.target === "human" ? stagedMember.avatar : stagedMember.partnerAvatar;
-          const name =
-            staged.target === "human" ? stagedMember.displayName : stagedMember.partnerName;
-          const canReset =
-            staged.target === "human"
-              ? stagedMember.avatarCanReset
-              : stagedMember.partnerAvatarCanReset;
-          return (
-            <StagedUploadPopup
-              name={name}
-              avatar={avatar}
-              status={iconStatus(stagedRequest, avatar, canReset)}
-              canUpload={stagedRequest?.status === "pending"}
-              busy={busy}
-              statusMessage={localMessage}
-              onUploadExpression={(file, expression) =>
-                uploadStagedExpression.mutate({ expression, file })
-              }
-              onClose={() => setStaged(null)}
-            />
-          );
-        })()}
+      {forceResetTarget && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-[var(--overlay-strong)] sm:items-center"
+          role="presentation"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !forceReset.isPending) {
+              setForceResetTarget(null);
+            }
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={dict.profile.forceResetConfirm(forceResetTarget.name)}
+            className="w-full max-w-md rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
+          >
+            <p className="text-sm font-black text-[var(--text)]">
+              {dict.profile.forceResetConfirm(forceResetTarget.name)}
+            </p>
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={forceReset.isPending}
+                onClick={() => setForceResetTarget(null)}
+                className="flex-1 rounded-full bg-[var(--surface-alt)] px-5 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
+              >
+                {dict.common.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={forceReset.isPending}
+                onClick={() => forceReset.mutate(forceResetTarget)}
+                className="flex-1 rounded-full bg-[var(--accent)] px-5 py-2.5 font-black text-[var(--on-accent)] shadow disabled:opacity-50"
+              >
+                {dict.profile.forceResetIcon(forceResetTarget.name)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

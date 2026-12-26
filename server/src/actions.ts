@@ -2565,12 +2565,10 @@ async function requestAvatarFor(
     }
     profile = me.profile;
   } else {
-    if (me.isAgent || !me.isOwner || args.target !== "partner") {
-      throw messageError("error.avatar_request_others_only");
-    }
-    const found = await loadProfile(ctx, accountKey);
-    if (!found) throw messageError("error.member_not_on_board");
-    profile = found;
+    // Another pair's icon is theirs alone: nobody else may create a
+    // generation request (or prompt) for it. The only operation on
+    // another pair's icon is forceResetAvatar, back to the default.
+    throw messageError("error.avatar_request_others_only");
   }
   if (!profile.partnerCanSpeak) {
     throw messageError("error.partner_speech_off_cannot_request", {
@@ -2689,6 +2687,69 @@ async function loadPartnerCheckState(
     cursorMessageId: row?.cursorMessageId ?? 0,
     lastCheckedAt: row?.lastCheckedAt ?? null,
   };
+}
+
+// Return one speaker's icon to its default: the built-in expression
+// icons or the last generated sheet (or none), clearing per-expression
+// uploads and cancelling any pending request for that target. Shared
+// by resetMyAvatar (own pair) and forceResetAvatar (another pair, the
+// only operation allowed on their icon).
+async function resetAvatarToDefault(
+  ctx: Ctx,
+  profile: ProfileData,
+  target: AvatarTarget,
+): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  await db
+    .delete(schema.memberAvatarExpressions)
+    .where(
+      and(
+        eq(schema.memberAvatarExpressions.accountKey, profile.accountKey),
+        eq(schema.memberAvatarExpressions.target, target),
+      ),
+    );
+  await db
+    .update(schema.avatarRequests)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(
+      and(
+        eq(schema.avatarRequests.accountKey, profile.accountKey),
+        eq(schema.avatarRequests.target, target),
+        eq(schema.avatarRequests.status, "pending"),
+      ),
+    );
+  if (target === "partner") {
+    const kind: AvatarKind = profile.partnerAvatarBuiltinLabel
+      ? "builtin"
+      : profile.partnerGeneratedAvatarBlobKey
+        ? "sheet"
+        : "none";
+    await db
+      .update(schema.memberProfiles)
+      .set({
+        partnerAvatarKind: kind,
+        partnerAvatarBlobKey:
+          kind === "sheet" ? profile.partnerGeneratedAvatarBlobKey : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.memberProfiles.accountKey, profile.accountKey));
+  } else {
+    const kind: AvatarKind = profile.avatarBuiltinLabel
+      ? "builtin"
+      : profile.generatedAvatarBlobKey
+        ? "sheet"
+        : "none";
+    await db
+      .update(schema.memberProfiles)
+      .set({
+        avatarKind: kind,
+        avatarBlobKey: kind === "sheet" ? profile.generatedAvatarBlobKey : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.memberProfiles.accountKey, profile.accountKey));
+  }
+  await refreshSetupState(ctx, profile.accountKey);
+  ctx.invalidateQueries();
 }
 
 export const Actions = {
@@ -4017,8 +4078,8 @@ export const Actions = {
     request: z.object({
       target: z.enum(["human", "partner"]),
       expression: expressionSchema,
-      // Another pair's accountKey, only together with requestId for a
-      // pending request (owner/requester staging on their behalf).
+      // Kept for compatibility; anything but the caller's own pair is
+      // refused (another pair's icon cannot be uploaded into).
       accountKey: z.string().min(1).max(200).optional(),
       requestId: z.number().int().positive().optional(),
       // ~2MB of image at most.
@@ -4037,19 +4098,16 @@ export const Actions = {
       const me = await requireProfileManager(ctx, args.taskToken);
       if (!me.profile || !me.accountKey) throw messageError("error.profile_not_found");
       const db = ctx.db<typeof schema>();
-      // Whose icon this is. Omitting accountKey (or passing one's own)
-      // is the caller's pair, exactly as before. Another pair is only
-      // reachable staged against their pending request, and only by
-      // the board owner or whoever made that request — the route for
-      // images their partner generated but could not upload directly,
-      // so the files came to the owner/requester instead. There is no
-      // direct upload into another pair's icon.
+      // Whose icon this is. Only the caller's own pair: uploading
+      // into another pair's icon — directly or staged against their
+      // pending request, by the owner or anyone else — is refused.
+      // The only operation on another pair's icon is
+      // forceResetAvatar, back to the default.
       const accountKey = args.accountKey ?? me.accountKey;
-      const otherPair = accountKey !== me.accountKey;
-      if (otherPair && args.requestId === undefined) {
-        throw messageError("error.other_pair_upload_requires_request");
+      if (accountKey !== me.accountKey) {
+        throw messageError("error.other_pair_proxy_upload_forbidden");
       }
-      let profile = me.profile;
+      const profile = me.profile;
 
       if (args.requestId !== undefined) {
         const [request] = await db
@@ -4063,14 +4121,6 @@ export const Actions = {
           request.status !== "pending"
         ) {
           throw messageError("error.avatar_request_no_longer_valid_hint");
-        }
-        if (otherPair) {
-          if (!me.isOwner && request.requestedByKey !== me.key) {
-            throw messageError("error.other_pair_proxy_upload_forbidden");
-          }
-          const found = await loadProfile(ctx, accountKey);
-          if (!found) throw messageError("error.member_not_on_board");
-          profile = found;
         }
         const blobKey = await storeAvatarImage(ctx, args.dataBase64, args.mimeType);
         await db
@@ -4390,57 +4440,34 @@ export const Actions = {
       if (me.isAgent && args.target === "human") {
         throw messageError("error.human_avatar_self_only");
       }
-      const db = ctx.db<typeof schema>();
-      await db
-        .delete(schema.memberAvatarExpressions)
-        .where(
-          and(
-            eq(schema.memberAvatarExpressions.accountKey, profile.accountKey),
-            eq(schema.memberAvatarExpressions.target, args.target),
-          ),
-        );
-      await db
-        .update(schema.avatarRequests)
-        .set({ status: "cancelled", updatedAt: new Date() })
-        .where(
-          and(
-            eq(schema.avatarRequests.accountKey, profile.accountKey),
-            eq(schema.avatarRequests.target, args.target),
-            eq(schema.avatarRequests.status, "pending"),
-          ),
-        );
-      if (args.target === "partner") {
-        const kind: AvatarKind = profile.partnerAvatarBuiltinLabel
-          ? "builtin"
-          : profile.partnerGeneratedAvatarBlobKey
-            ? "sheet"
-            : "none";
-        await db
-          .update(schema.memberProfiles)
-          .set({
-            partnerAvatarKind: kind,
-            partnerAvatarBlobKey:
-              kind === "sheet" ? profile.partnerGeneratedAvatarBlobKey : null,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.memberProfiles.accountKey, profile.accountKey));
-      } else {
-        const kind: AvatarKind = profile.avatarBuiltinLabel
-          ? "builtin"
-          : profile.generatedAvatarBlobKey
-            ? "sheet"
-            : "none";
-        await db
-          .update(schema.memberProfiles)
-          .set({
-            avatarKind: kind,
-            avatarBlobKey: kind === "sheet" ? profile.generatedAvatarBlobKey : null,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.memberProfiles.accountKey, profile.accountKey));
+      await resetAvatarToDefault(ctx, profile, args.target);
+      const updated = await loadProfile(ctx, profile.accountKey);
+      if (!updated) throw messageError("error.avatar_reset_failed");
+      return { profile: await publicProfile(ctx, updated) };
+    },
+  }),
+
+  forceResetAvatar: defineAction({
+    description: actionDescriptions.forceResetAvatar,
+    request: z.object({
+      accountKey: z.string().min(1).max(200),
+      target: z.enum(["human", "partner"]),
+    }),
+    response: z.object({ profile: profileSchema }),
+    async handler(ctx, args) {
+      const me = await requireProfileManager(ctx);
+      // The one operation allowed on another pair's icon, per speaker:
+      // force it back to the default (built-in or last generated
+      // sheet), clearing per-expression uploads and cancelling any
+      // pending request for that target. A person does this, never a
+      // partner Muse, and never on their own pair (resetMyAvatar is
+      // the own-pair route).
+      if (me.isAgent || !me.accountKey || args.accountKey === me.accountKey) {
+        throw messageError("error.force_reset_other_only");
       }
-      await refreshSetupState(ctx, profile.accountKey);
-      ctx.invalidateQueries();
+      const profile = await loadProfile(ctx, args.accountKey);
+      if (!profile) throw messageError("error.member_not_on_board");
+      await resetAvatarToDefault(ctx, profile, args.target);
       const updated = await loadProfile(ctx, profile.accountKey);
       if (!updated) throw messageError("error.avatar_reset_failed");
       return { profile: await publicProfile(ctx, updated) };
