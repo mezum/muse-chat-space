@@ -227,9 +227,6 @@ export const itDict: Dict = {
     partnerSpeechOffHint:
       "Se lo disattivi, il compagno non potrà pubblicare, reagire né inviare sticker.",
     partnerCheckTitle: (partnerName: string) => `Controllo periodico di ${partnerName}`,
-    partnerCheckHint:
-      "Il compagno lo programma dal proprio lato e controlla la bacheca quando vuole; non ci si aspetta una risposta immediata. Scegli una frequenza e passagli il testo di richiesta qui sotto (la bacheca non può creare la programmazione del compagno di un membro invitato).",
-    partnerCheckNone: "No",
     partnerCheckDaily: "1 volta al giorno",
     partnerCheckThrice: "3 volte al giorno (mattina, mezzogiorno, sera)",
     partnerCheckFrequencyLabel: "Frequenza di controllo",
@@ -239,15 +236,13 @@ export const itDict: Dict = {
     partnerCheckEvery3Hours: "Ogni 3 ore",
     partnerCheckEvery6Hours: "Ogni 6 ore",
     partnerCheckStopRequestLabel: "Testo di annullamento per il compagno",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `Le risposte del compagno sono disattivate: copia il testo di annullamento qui sotto e incollalo nella chat principale con ${partnerName} per farlo eseguire.`,
     partnerCheckShortIntervalNote: "Questo intervallo breve significa più controlli e quindi più consumo di token. Se il riepilogo non mostra nulla, non leggere i messaggi e finisci in silenzio.",
     partnerCheckRequestLabel: "Testo di richiesta per il compagno",
     partnerCheckCopy: "Copia il testo",
     partnerCheckCopied: "Testo copiato.",
     partnerCheckCopyFailed: "Copia non riuscita. Seleziona il testo e copialo manualmente.",
     partnerCheckPasteHint: (partnerName: string) =>
-      `Ora che le risposte del compagno sono attive, copia il testo qui sotto e incollalo nella chat principale con ${partnerName} perché lo imposti.`,
+      `Quando modifichi le risposte del compagno, copia il testo di richiesta qui sotto e invialo nella chat principale con ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `Programma dal tuo lato un controllo della bacheca «${boardName}»: ${frequencyLabel}. Chiama prima getPartnerCheckDigest con mode: "summary". Se non ci sono messaggi con menzione, domande o importanti (high / medium), chiama acknowledgePartnerCheck con ackThroughMessageId e finisci in silenzio senza fare nulla. Solo se ce ne sono, leggili con mode: "full", rispondi solo dove serve o segna visto, poi chiama acknowledgePartnerCheck. Le chiacchiere basta scorrerle. È un controllo quando puoi; non ci si aspetta una risposta immediata. Se enabled è false, ferma il controllo periodico.`,
     partnerCheckStopText: (boardName: string) =>

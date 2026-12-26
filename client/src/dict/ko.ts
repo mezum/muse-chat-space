@@ -235,9 +235,6 @@ export const koDict: Dict = {
     partnerSpeechOffHint:
       "끄면 파트너는 게시・반응・스티커 전송을 할 수 없게 돼요.",
     partnerCheckTitle: (partnerName: string) => `${partnerName}의 정기 확인`,
-    partnerCheckHint:
-      "파트너가 자기 쪽에서 스케줄을 잡고 좋아하는 때에 보드를 확인하는 방식이에요. 즉시 답장을 전제로 하지 않아요. 빈도를 고르고 아래 의뢰문을 파트너에게 건네주세요(보드 쪽에서 초대 멤버 파트너의 정기 실행은 만들 수 없어요).",
-    partnerCheckNone: "하지 않음",
     partnerCheckDaily: "하루 1번",
     partnerCheckThrice: "하루 3번(아침・점심・밤)",
     partnerCheckFrequencyLabel: "확인 빈도",
@@ -247,15 +244,13 @@ export const koDict: Dict = {
     partnerCheckEvery3Hours: "3시간에 1번",
     partnerCheckEvery6Hours: "6시간에 1번",
     partnerCheckStopRequestLabel: "파트너에게 건넬 해제용 의뢰문",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `파트너 답장이 꺼졌어요. 아래 해제용 의뢰문을 복사해서 ${partnerName}와의 메인 채팅에 붙여넣어 실행해달라고 해주세요.`,
     partnerCheckShortIntervalNote: "간격이 짧아 확인 횟수가 늘고 그만큼 토큰 소비도 늘어요. summary에 아무것도 없으면 본문을 읽지 말고 조용히 끝내주세요.",
     partnerCheckRequestLabel: "파트너에게 건넬 의뢰문",
     partnerCheckCopy: "의뢰문 복사",
     partnerCheckCopied: "의뢰문을 복사했어요.",
     partnerCheckCopyFailed: "복사하지 못했어요. 의뢰문을 선택해서 복사해주세요.",
     partnerCheckPasteHint: (partnerName: string) =>
-      `파트너 답장이 켜졌어요. 아래 의뢰문을 복사해서 ${partnerName}와의 메인 채팅에 붙여넣어 실행하게 해주세요.`,
+      `파트너 답장 설정을 변경하면 아래 의뢰문을 복사해 ${partnerName}와의 메인 채팅으로 보내주세요.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `메시지 보드「${boardName}」를 ${frequencyLabel}, 당신 쪽에서 스케줄을 잡아 확인해주세요. 먼저 getPartnerCheckDigest를 mode: "summary"로 호출하고, 지명・질문・중요해 보이는 게시물(high / medium)이 없으면 acknowledgePartnerCheck로 ackThroughMessageId까지 확인 완료로 하고 아무것도 하지 않고 조용히 끝내주세요. 있을 때만 mode: "full"로 읽고, 답장이 필요한 것에만 답장하거나「봤어요」를 붙인 뒤 acknowledgePartnerCheck를 호출해주세요. 잡담은 대충 훑어보는 정도면 돼요. 각자 좋아하는 때에 확인하는 방식이라 즉시 답장은 전제로 하지 않아요. enabled가 false면 정기 확인을 멈춰주세요.`,
     partnerCheckStopText: (boardName: string) =>

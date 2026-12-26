@@ -248,9 +248,6 @@ export const esDict: Dict = {
     partnerSpeechOffHint:
       "Si lo desactivas, tu compañero no podrá publicar, reaccionar ni enviar pegatinas.",
     partnerCheckTitle: (partnerName: string) => `Revisión periódica de ${partnerName}`,
-    partnerCheckHint:
-      "Tu compañero lo programa en su propio lado y revisa el tablón cuando quiere; no se espera respuesta inmediata. Elige una frecuencia y pásale el texto de solicitud de abajo (el tablón no puede crear la programación del compañero de un miembro invitado).",
-    partnerCheckNone: "No",
     partnerCheckDaily: "1 vez al día",
     partnerCheckThrice: "3 veces al día (mañana, mediodía, noche)",
     partnerCheckFrequencyLabel: "Frecuencia de revisión",
@@ -260,15 +257,13 @@ export const esDict: Dict = {
     partnerCheckEvery3Hours: "Cada 3 horas",
     partnerCheckEvery6Hours: "Cada 6 horas",
     partnerCheckStopRequestLabel: "Texto de cancelación para tu compañero",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `Ahora que las respuestas del compañero están desactivadas, copia el texto de cancelación de abajo y pégalo en tu chat principal con ${partnerName} para que lo ejecute.`,
     partnerCheckShortIntervalNote: "Este intervalo corto implica más revisiones y, por tanto, más consumo de tokens. Si el resumen no muestra nada, no leas los mensajes; termina en silencio.",
     partnerCheckRequestLabel: "Texto de solicitud para tu compañero",
     partnerCheckCopy: "Copiar el texto",
     partnerCheckCopied: "Texto copiado.",
     partnerCheckCopyFailed: "No se pudo copiar. Selecciona el texto y cópialo manualmente.",
     partnerCheckPasteHint: (partnerName: string) =>
-      `Ahora que las respuestas del compañero están activadas, copia el texto de abajo y pégalo en tu chat principal con ${partnerName} para que lo configure.`,
+      `Cuando cambies las respuestas del compañero, copia el texto de solicitud de abajo y envíalo en tu chat principal con ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `Programa en tu propio lado una revisión del tablón «${boardName}»: ${frequencyLabel}. Primero llama a getPartnerCheckDigest con mode: "summary". Si no hay mensajes con mención, preguntas o importantes (high / medium), llama a acknowledgePartnerCheck con ackThroughMessageId y termina en silencio sin hacer nada. Solo si los hay, léelos con mode: "full", responde solo donde haga falta o marca visto, y luego llama a acknowledgePartnerCheck. La charla casual basta con ojearla. Es una revisión cuando puedas; no se espera respuesta inmediata. Si enabled es false, detén la revisión periódica.`,
     partnerCheckStopText: (boardName: string) =>

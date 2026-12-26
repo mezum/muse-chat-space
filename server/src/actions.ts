@@ -103,6 +103,19 @@ function rowToProfile(row: ProfileRow): ProfileData {
   return { ...row, exists: true };
 }
 
+// Settings no longer offers a "none" frequency while partner
+// replies are on: OFF is the one stop state, and its prompt is the
+// cancellation text. A legacy row saved as replies-on + "none"
+// therefore reads as the daily default everywhere (profile,
+// digest, and the next profile write) instead of showing a
+// dropdown value that no longer exists.
+function effectivePartnerCheckFrequency(
+  partnerCanSpeak: boolean,
+  frequency: PartnerCheckFrequency,
+): PartnerCheckFrequency {
+  return partnerCanSpeak && frequency === "none" ? "daily" : frequency;
+}
+
 // Who is calling, from the verified viewer only. accountKey identifies
 // the pair (person + partner): "owner" for the host, the connection's
 // museId for a shared user. isAgent means the partner Muse is the one
@@ -958,7 +971,10 @@ async function publicProfile(ctx: Ctx, profile: ProfileData): Promise<PublicProf
     partnerNameProvisional: profile.partnerNameProvisional,
     shortName: profile.shortName,
     partnerCanSpeak: profile.partnerCanSpeak,
-    partnerCheckFrequency: profile.partnerCheckFrequency,
+    partnerCheckFrequency: effectivePartnerCheckFrequency(
+      profile.partnerCanSpeak,
+      profile.partnerCheckFrequency,
+    ),
     isOwner: profile.isOwner,
     setupState: profile.setupState,
     exists: profile.exists,
@@ -3976,9 +3992,13 @@ export const Actions = {
           partnerCanSpeak: args.partnerCanSpeak ?? profile.partnerCanSpeak,
           // Either side of the pair may set how often the partner
           // is asked to check: it is the partner's workload, so the
-          // partner can also turn it down or off.
-          partnerCheckFrequency:
+          // partner can also turn it down. Replies-on has no "none"
+          // frequency anymore (OFF is the stop state), so a legacy
+          // or stale-client "none" is stored as the daily default.
+          partnerCheckFrequency: effectivePartnerCheckFrequency(
+            args.partnerCanSpeak ?? profile.partnerCanSpeak,
             args.partnerCheckFrequency ?? profile.partnerCheckFrequency,
+          ),
           updatedAt: new Date(),
         })
         .where(eq(schema.memberProfiles.accountKey, profile.accountKey));
@@ -4783,8 +4803,12 @@ export const Actions = {
         .update(schema.partnerCheckStates)
         .set({ lastCheckedAt: now, updatedAt: now })
         .where(eq(schema.partnerCheckStates.accountKey, me.accountKey));
+      const frequency = effectivePartnerCheckFrequency(
+        profile.partnerCanSpeak,
+        profile.partnerCheckFrequency,
+      );
       const empty = {
-        frequency: profile.partnerCheckFrequency,
+        frequency,
         enabled: false,
         partnerCanSpeak: profile.partnerCanSpeak,
         cursorMessageId: state.cursorMessageId,
@@ -4795,10 +4819,11 @@ export const Actions = {
         messages: [] as z.infer<typeof partnerCheckMessageSchema>[],
         casualSnippets: [] as z.infer<typeof partnerCheckMessageSchema>[],
       };
-      // Frequency "none" (or speaking switched off) means the
-      // schedule should stop: report that plainly instead of
-      // handing over posts the partner may not answer.
-      if (profile.partnerCheckFrequency === "none" || !profile.partnerCanSpeak) {
+      // Speaking switched off means the schedule should stop:
+      // report that plainly instead of handing over posts the
+      // partner may not answer. (A legacy replies-on "none" was
+      // already read as the daily default above.)
+      if (!profile.partnerCanSpeak) {
         return empty;
       }
       // Scan a bounded window above the cursor, oldest first, so
@@ -4900,7 +4925,7 @@ export const Actions = {
       );
       const full = args.mode === "full";
       return {
-        frequency: profile.partnerCheckFrequency,
+        frequency,
         enabled: true,
         partnerCanSpeak: profile.partnerCanSpeak,
         cursorMessageId: state.cursorMessageId,

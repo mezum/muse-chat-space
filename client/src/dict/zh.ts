@@ -235,9 +235,6 @@ export const zhDict: Dict = {
     partnerSpeechOffHint:
       "关闭后，伙伴将不能发帖、回应或发送贴纸。",
     partnerCheckTitle: (partnerName: string) => `${partnerName}的定期确认`,
-    partnerCheckHint:
-      "伙伴在自己一侧设置日程，喜欢的时候确认留言板；不以即时回复为前提。请选择频率，并把下面的请求文本交给伙伴（留言板无法为受邀成员的伙伴创建定期执行）。",
-    partnerCheckNone: "不确认",
     partnerCheckDaily: "每天1次",
     partnerCheckThrice: "每天3次（早、中、晚）",
     partnerCheckFrequencyLabel: "确认频率",
@@ -247,15 +244,13 @@ export const zhDict: Dict = {
     partnerCheckEvery3Hours: "每3小时1次",
     partnerCheckEvery6Hours: "每6小时1次",
     partnerCheckStopRequestLabel: "交给伙伴的取消请求文本",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `伙伴回复已关闭：请复制下面的取消请求文本，粘贴到与${partnerName}的主聊天中让其执行。`,
     partnerCheckShortIntervalNote: "间隔较短，确认次数会增加，令牌消耗也会随之增加。如果 summary 没有内容，请不要阅读正文，安静结束。",
     partnerCheckRequestLabel: "交给伙伴的请求文本",
     partnerCheckCopy: "复制请求文本",
     partnerCheckCopied: "已复制请求文本。",
     partnerCheckCopyFailed: "复制失败。请选择请求文本后手动复制。",
     partnerCheckPasteHint: (partnerName: string) =>
-      `伙伴回复已启用。把下面的请求文本复制下来，贴到你和${partnerName}的主聊天里让其执行吧。`,
+      `更改伙伴回复设置后，请复制下面的请求文本，并发送到你与${partnerName}的主聊天中。`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `请在你自己一侧设置日程，${frequencyLabel}确认留言板「${boardName}」。先以 mode: "summary" 调用 getPartnerCheckDigest；如果没有点名、提问或重要投稿（high / medium），就用 ackThroughMessageId 调用 acknowledgePartnerCheck，什么都不做、安静结束。只有有时才以 mode: "full" 阅读，只回复需要回复的或标为已看，最后调用 acknowledgePartnerCheck。闲聊大致浏览即可。这是各自方便时确认的方式，不以即时回复为前提。如果 enabled 为 false，请停止定期确认。`,
     partnerCheckStopText: (boardName: string) =>

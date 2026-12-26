@@ -627,10 +627,11 @@ export function ProfileSettings({
   const [copyMessage, setCopyMessage] = useState("");
   // The periodic-check prompt follows the partner-replies switch
   // immediately: ON shows the frequency dropdown plus the setup
-  // request text, OFF shows the cancellation request text. Neither
-  // guide is dismissible, so flipping the switch is always the
-  // moment the handoff to the partner's own schedule is noticed.
-  const requestTextRef = useRef<HTMLTextAreaElement>(null);
+  // request text, OFF shows the cancellation request text. There is
+  // no separate "none" frequency in the dropdown; OFF is the one
+  // visible stop state, so the setup text cannot be mistaken for a
+  // cancellation (or the other way round).
+  const requestTextRef = useRef<HTMLSpanElement>(null);
   const [requesting, setRequesting] = useState<string | null>(null);
   const [localMessage, setLocalMessage] = useState("");
   // Another pair's pending request the owner is staging uploads for.
@@ -830,6 +831,37 @@ export function ProfileSettings({
     setCopyMessage("");
     saveFrequency.mutate(frequency);
   };
+  // The replies switch also saves immediately, like the frequency:
+  // the request text under it is meant to be copied right after
+  // flipping it, so the saved state must already match what the
+  // text says. Turning replies on from a legacy "none" frequency
+  // lands on the daily default in the same write.
+  const savePartnerCanSpeak = useMutation({
+    mutationFn: (args: {
+      partnerCanSpeak: boolean;
+      partnerCheckFrequency?: MemberProfile["partnerCheckFrequency"];
+    }) => api.updateMyProfile(args),
+    onError: (error) => {
+      setPartnerCanSpeak(profile.partnerCanSpeak);
+      setPartnerCheckFrequency(profile.partnerCheckFrequency);
+      showError(error);
+    },
+    onSettled: invalidate,
+  });
+  const togglePartnerCanSpeak = () => {
+    const next = !partnerCanSpeak;
+    setPartnerCanSpeak(next);
+    setCopyMessage("");
+    if (next && partnerCheckFrequency === "none") {
+      setPartnerCheckFrequency("daily");
+      savePartnerCanSpeak.mutate({
+        partnerCanSpeak: next,
+        partnerCheckFrequency: "daily",
+      });
+    } else {
+      savePartnerCanSpeak.mutate({ partnerCanSpeak: next });
+    }
+  };
   const boardName = document.title || dict.board.title;
   const frequencyOptions: {
     value: MemberProfile["partnerCheckFrequency"];
@@ -842,13 +874,17 @@ export function ProfileSettings({
     { value: "every_6h", label: dict.profile.partnerCheckEvery6Hours },
     { value: "thrice_daily", label: dict.profile.partnerCheckThrice },
     { value: "daily", label: dict.profile.partnerCheckDaily },
-    { value: "none", label: dict.profile.partnerCheckNone },
   ];
+  // A legacy "none" saved while replies were on reads as the daily
+  // default now that the dropdown has no "none" of its own; the
+  // server reports the same effective value.
+  const effectiveFrequency =
+    partnerCheckFrequency === "none" ? "daily" : partnerCheckFrequency;
   const frequencyLabel =
-    frequencyOptions.find((option) => option.value === partnerCheckFrequency)
+    frequencyOptions.find((option) => option.value === effectiveFrequency)
       ?.label ?? dict.profile.partnerCheckDaily;
-  const isShortInterval = partnerCheckFrequency.startsWith("every_");
-  const showStopPrompt = !partnerCanSpeak || partnerCheckFrequency === "none";
+  const isShortInterval = effectiveFrequency.startsWith("every_");
+  const showStopPrompt = !partnerCanSpeak;
   const partnerCheckRequestText = showStopPrompt
     ? dict.profile.partnerCheckStopText(boardName)
     : dict.profile.partnerCheckRequestText(boardName, frequencyLabel) +
@@ -861,9 +897,15 @@ export function ProfileSettings({
       setCopyMessage(dict.profile.partnerCheckCopied);
     } catch {
       // Clipboard API unavailable (permissions, non-secure context):
-      // select the text so it can still be copied by hand.
-      requestTextRef.current?.focus();
-      requestTextRef.current?.select();
+      // select the request text itself (not the copy button floating
+      // inside the box) so it can still be copied by hand.
+      const selection = window.getSelection();
+      if (selection && requestTextRef.current) {
+        const range = document.createRange();
+        range.selectNodeContents(requestTextRef.current);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
       setCopyMessage(dict.profile.partnerCheckCopyFailed);
     }
   };
@@ -871,6 +913,7 @@ export function ProfileSettings({
   const busy =
     save.isPending ||
     saveFrequency.isPending ||
+    savePartnerCanSpeak.isPending ||
     upload.isPending ||
     uploadExpression.isPending ||
     uploadStagedExpression.isPending ||
@@ -1004,10 +1047,7 @@ export function ProfileSettings({
             aria-checked={partnerCanSpeak}
             aria-label={dict.profile.partnerCanSpeak(profile.partnerName)}
             disabled={isAgent || busy}
-            onClick={() => {
-              setPartnerCanSpeak(!partnerCanSpeak);
-              setCopyMessage("");
-            }}
+            onClick={togglePartnerCanSpeak}
             className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-50 ${
               partnerCanSpeak ? "bg-[var(--accent)]" : "bg-[var(--border)]"
             }`}
@@ -1030,14 +1070,11 @@ export function ProfileSettings({
           <p className="text-sm font-black text-[var(--text)]">
             {dict.profile.partnerCheckTitle(profile.partnerName)}
           </p>
-          <p className="mt-0.5 text-xs text-[var(--dim)]">
-            {dict.profile.partnerCheckHint}
-          </p>
           {partnerCanSpeak ? (
             <label className="mt-2 block text-xs font-bold text-[var(--dim)]">
               {dict.profile.partnerCheckFrequencyLabel}
               <select
-                value={partnerCheckFrequency}
+                value={effectiveFrequency}
                 disabled={busy}
                 onChange={(event) =>
                   chooseFrequency(
@@ -1056,38 +1093,36 @@ export function ProfileSettings({
           ) : null}
           <div className="mt-2 rounded-xl bg-[var(--surface)] p-2.5 ring-1 ring-[var(--accent)]">
             <p role="status" className="text-xs font-bold text-[var(--text)]">
-              {showStopPrompt
-                ? dict.profile.partnerCheckStopPasteHint(profile.partnerName)
-                : dict.profile.partnerCheckPasteHint(profile.partnerName)}
+              {dict.profile.partnerCheckPasteHint(profile.partnerName)}
             </p>
           </div>
-          <label className="mt-2 block text-xs font-bold text-[var(--dim)]">
+          <p className="mt-2 text-xs font-bold text-[var(--dim)]">
             {showStopPrompt
               ? dict.profile.partnerCheckStopRequestLabel
               : dict.profile.partnerCheckRequestLabel}
-            <textarea
-              ref={requestTextRef}
-              readOnly
-              rows={5}
-              value={partnerCheckRequestText}
-              className="mt-1 w-full resize-y rounded-xl bg-[var(--surface)] p-2.5 text-xs font-normal text-[var(--text)] ring-1 ring-[var(--border)]"
-            />
-          </label>
-          <div className="mt-2 flex items-center gap-2">
+          </p>
+          {/* The copy button floats inside the prompt box at its
+              top-right and the request text wraps around it, so the
+              action sits on the text it copies instead of below it. */}
+          <div className="mt-1 rounded-xl bg-[var(--surface)] p-2.5 text-xs leading-relaxed text-[var(--text)] ring-1 ring-[var(--border)]">
             <button
               type="button"
               onClick={copyRequestText}
-              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-black text-[var(--on-accent)] shadow"
+              className="float-right mb-1 ml-2 flex select-none items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-black text-[var(--on-accent)] shadow"
             >
-              <Copy size={14} aria-hidden />
+              <Copy size={13} aria-hidden />
               {dict.profile.partnerCheckCopy}
             </button>
-            {copyMessage && (
-              <p role="status" className="text-xs font-bold text-[var(--text)]">
-                {copyMessage}
-              </p>
-            )}
+            <span ref={requestTextRef} className="whitespace-pre-wrap break-words">
+              {partnerCheckRequestText}
+            </span>
+            <div className="clear-both" />
           </div>
+          {copyMessage && (
+            <p role="status" className="mt-1.5 text-xs font-bold text-[var(--text)]">
+              {copyMessage}
+            </p>
+          )}
         </div>
 
         {localMessage && (

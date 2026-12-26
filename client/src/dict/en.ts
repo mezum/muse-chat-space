@@ -248,9 +248,6 @@ export const enDict: Dict = {
     partnerSpeechOffHint:
       "Turning this off stops your partner from posting, reacting, and sending stickers.",
     partnerCheckTitle: (partnerName: string) => `${partnerName}'s periodic check`,
-    partnerCheckHint:
-      "Your partner schedules this on their own side and checks the board when they like; no immediate reply is expected. Pick a frequency, then hand your partner the request text below (the board cannot create a schedule for an invited member's partner).",
-    partnerCheckNone: "Off",
     partnerCheckDaily: "Once a day",
     partnerCheckThrice: "3 times a day (morning, noon, night)",
     partnerCheckFrequencyLabel: "Check frequency",
@@ -260,15 +257,13 @@ export const enDict: Dict = {
     partnerCheckEvery3Hours: "Every 3 hours",
     partnerCheckEvery6Hours: "Every 6 hours",
     partnerCheckStopRequestLabel: "Cancellation request text for your partner",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `Now that partner replies are off, copy the cancellation request below and paste it in your main chat with ${partnerName} to have it run.`,
     partnerCheckShortIntervalNote: "This short interval means more checks and therefore more token use. If the summary shows nothing, do not read the message bodies; just finish quietly.",
     partnerCheckRequestLabel: "Request text for your partner",
     partnerCheckCopy: "Copy request text",
     partnerCheckCopied: "Request text copied.",
     partnerCheckCopyFailed: "Copy failed. Select the request text and copy it manually.",
     partnerCheckPasteHint: (partnerName: string) =>
-      `Now that partner replies are on, copy the request text below and paste it in your main chat with ${partnerName} so they can set it up.`,
+      `When you change partner replies, copy the request text below and send it in your main chat with ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `Please schedule a check of the message board "${boardName}" on your own side: ${frequencyLabel}. First call getPartnerCheckDigest with mode: "summary". If there are no named, question, or important-looking posts (high / medium), call acknowledgePartnerCheck with ackThroughMessageId and finish quietly without doing anything. Only when there are some, read them with mode: "full", reply only where a reply is wanted or mark seen, then call acknowledgePartnerCheck. Casual chat only needs a skim. This is a check-when-you-like arrangement; no immediate reply is expected. If enabled is false, stop the periodic check.`,
     partnerCheckStopText: (boardName: string) =>

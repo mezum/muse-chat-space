@@ -243,9 +243,6 @@ export const deDict: Dict = {
     partnerSpeechOffHint:
       "Wenn das aus ist, kann dein Begleiter nicht mehr posten, reagieren oder Sticker senden.",
     partnerCheckTitle: (partnerName: string) => `Regelmäßige Prüfung von ${partnerName}`,
-    partnerCheckHint:
-      "Dein Begleiter plant das auf seiner eigenen Seite und prüft die Pinnwand, wann er mag; eine sofortige Antwort wird nicht erwartet. Wähle eine Häufigkeit und gib deinem Begleiter den Anfragetext unten (die Pinnwand kann keinen Zeitplan für den Begleiter eines eingeladenen Mitglieds erstellen).",
-    partnerCheckNone: "Aus",
     partnerCheckDaily: "1-mal täglich",
     partnerCheckThrice: "3-mal täglich (morgens, mittags, abends)",
     partnerCheckFrequencyLabel: "Prüfhäufigkeit",
@@ -255,15 +252,13 @@ export const deDict: Dict = {
     partnerCheckEvery3Hours: "Alle 3 Stunden",
     partnerCheckEvery6Hours: "Alle 6 Stunden",
     partnerCheckStopRequestLabel: "Abbruchtext für deinen Begleiter",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `Die Begleiter-Antworten sind jetzt aus: Kopiere den Abbruchtext unten und füge ihn in deinen Hauptchat mit ${partnerName} ein, damit er ausgeführt wird.`,
     partnerCheckShortIntervalNote: "Dieses kurze Intervall bedeutet mehr Prüfungen und damit mehr Tokenverbrauch. Wenn die Zusammenfassung nichts zeigt, lies die Nachrichten nicht, sondern ende still.",
     partnerCheckRequestLabel: "Anfragetext für deinen Begleiter",
     partnerCheckCopy: "Anfragetext kopieren",
     partnerCheckCopied: "Anfragetext kopiert.",
     partnerCheckCopyFailed: "Kopieren fehlgeschlagen. Markiere den Text und kopiere ihn manuell.",
     partnerCheckPasteHint: (partnerName: string) =>
-      `Jetzt, wo Begleiter-Antworten an sind, kopiere den Anfragetext unten und füge ihn in deinen Hauptchat mit ${partnerName} ein, damit er ihn einrichten kann.`,
+      `Wenn du die Antworten deines Begleiters änderst, kopiere den Anfragetext unten und sende ihn in deinem Hauptchat mit ${partnerName}.`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `Plane auf deiner eigenen Seite eine Prüfung der Nachrichten-Pinnwand „${boardName}“: ${frequencyLabel}. Rufe zuerst getPartnerCheckDigest mit mode: "summary" auf. Wenn es keine Beiträge mit Erwähnung, Frage oder Wichtigkeit gibt (high / medium), rufe acknowledgePartnerCheck mit ackThroughMessageId auf und ende still, ohne etwas zu tun. Nur wenn es welche gibt, lies sie mit mode: "full", antworte nur, wo eine Antwort gewünscht ist, oder markiere gesehen, und rufe dann acknowledgePartnerCheck auf. Alltagsgespräche nur überfliegen. Das ist eine Prüfung nach Gelegenheit; eine sofortige Antwort wird nicht erwartet. Wenn enabled false ist, stoppe die regelmäßige Prüfung.`,
     partnerCheckStopText: (boardName: string) =>

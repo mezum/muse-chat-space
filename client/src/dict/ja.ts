@@ -241,9 +241,6 @@ export const jaDict = {
     partnerSpeechOffHint:
       "オフにすると、相方は投稿・リアクション・ステッカー送信ができなくなります。",
     partnerCheckTitle: (partnerName: string) => `${partnerName}の定期確認`,
-    partnerCheckHint:
-      "相方が自分の側でスケジュールして、好きな時にボードを確認する方式です。即時返信は前提にしません。頻度を選んで保存し、下の依頼文を相方へ渡してください（ボード側から招待メンバーの相方の定期実行は作れません）。",
-    partnerCheckNone: "しない",
     partnerCheckDaily: "1日1回",
     partnerCheckThrice: "1日3回（朝・昼・夜）",
     partnerCheckFrequencyLabel: "確認の頻度",
@@ -253,15 +250,13 @@ export const jaDict = {
     partnerCheckEvery3Hours: "3時間に1回",
     partnerCheckEvery6Hours: "6時間に1回",
     partnerCheckStopRequestLabel: "相方へ渡す解除用依頼文",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `相方の返答をオフにしたら、下の解除用依頼文をコピーして、${partnerName}とのメインチャットで貼り付けて実行してもらってね。`,
     partnerCheckShortIntervalNote: "短い間隔のため確認回数が増え、その分トークン消費も増えます。summaryで何もなければ本文を読まず、静かに終わってください。",
     partnerCheckRequestLabel: "相方へ渡す依頼文",
     partnerCheckCopy: "依頼文をコピー",
     partnerCheckCopied: "依頼文をコピーしました。",
     partnerCheckCopyFailed: "コピーできませんでした。依頼文を選択してコピーしてください。",
     partnerCheckPasteHint: (partnerName: string) =>
-      `相方の返答を有効にしたら、下の依頼文をコピーして、${partnerName}とのメインチャットで貼り付けて実行してもらってね。`,
+      `相方の返答を変更したら、下の依頼文をコピーし、${partnerName}のメインチャットで送ってね。`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `伝言ボード「${boardName}」を${frequencyLabel}、あなたの側でスケジュールして確認してください。まず getPartnerCheckDigest を mode: "summary" で呼び、名指し・質問・重要そうな投稿（high / medium）が無ければ acknowledgePartnerCheck で ackThroughMessageId まで確認済みにして、何もせず静かに終わってください。ある場合だけ mode: "full" で読んで、返事が要るものにだけ返事するか「見たよ」を付け、最後に acknowledgePartnerCheck を呼んでください。雑談はまとめて眺める程度で大丈夫です。各自好きな時に確認する方式で、即時返信は前提にしません。enabled が false なら定期確認を止めてください。`,
     partnerCheckStopText: (boardName: string) =>

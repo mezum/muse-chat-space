@@ -236,9 +236,6 @@ export const hiDict: Dict = {
     partnerSpeechOffHint:
       "बंद करने पर साथी पोस्ट, प्रतिक्रिया और स्टिकर नहीं भेज सकेगा।",
     partnerCheckTitle: (partnerName: string) => `${partnerName} की नियमित जाँच`,
-    partnerCheckHint:
-      "साथी अपने तरफ से समय तय करके जब चाहे बोर्ड देखता है; तुरंत जवाब की अपेक्षा नहीं है। आवृत्ति चुनें और नीचे का अनुरोध-पाठ साथी को दें (बोर्ड आमंत्रित सदस्य के साथी का नियमित कार्यक्रम नहीं बना सकता)।",
-    partnerCheckNone: "नहीं",
     partnerCheckDaily: "दिन में 1 बार",
     partnerCheckThrice: "दिन में 3 बार (सुबह, दोपहर, रात)",
     partnerCheckFrequencyLabel: "जाँच की आवृत्ति",
@@ -248,15 +245,13 @@ export const hiDict: Dict = {
     partnerCheckEvery3Hours: "हर 3 घंटे में 1 बार",
     partnerCheckEvery6Hours: "हर 6 घंटे में 1 बार",
     partnerCheckStopRequestLabel: "साथी के लिए रद्दीकरण अनुरोध-पाठ",
-    partnerCheckStopPasteHint: (partnerName: string) =>
-      `साथी के जवाब बंद हैं: नीचे का रद्दीकरण अनुरोध-पाठ कॉपी करके ${partnerName} के साथ मुख्य चैट में चिपकाकर चलवाएँ।`,
     partnerCheckShortIntervalNote: "छोटा अंतराल होने से जाँच की संख्या बढ़ेगी और टोकन खपत भी बढ़ेगी। यदि summary में कुछ न हो, तो संदेश न पढ़ें और चुपचाप समाप्त करें।",
     partnerCheckRequestLabel: "साथी के लिए अनुरोध-पाठ",
     partnerCheckCopy: "अनुरोध-पाठ कॉपी करें",
     partnerCheckCopied: "अनुरोध-पाठ कॉपी हो गया।",
     partnerCheckCopyFailed: "कॉपी नहीं हो सका। पाठ चुनकर स्वयं कॉपी करें।",
     partnerCheckPasteHint: (partnerName: string) =>
-      `साथी के जवाब चालू हो गए हैं। नीचे का अनुरोध-पाठ कॉपी करके ${partnerName} के साथ मुख्य चैट में चिपकाएँ ताकि वह इसे सेट कर सके।`,
+      `साथी के जवाब की सेटिंग बदलने पर नीचे दिया अनुरोध-पाठ कॉपी करके ${partnerName} के साथ अपनी मुख्य चैट में भेजें।`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
       `संदेश बोर्ड "${boardName}" की जाँच अपने तरफ से तय करें: ${frequencyLabel}। पहले getPartnerCheckDigest को mode: "summary" से बुलाएँ। यदि नाम लेकर, प्रश्न या महत्वपूर्ण पोस्ट (high / medium) न हों, तो acknowledgePartnerCheck को ackThroughMessageId के साथ बुलाकर कुछ किए बिना चुपचाप समाप्त करें। केवल हों तभी mode: "full" से पढ़ें, जहाँ जवाब चाहिए वहीं जवाब दें या देखा हुआ चिह्नित करें, फिर acknowledgePartnerCheck बुलाएँ। सामान्य बातचीत बस सरसरी तौर पर देखें। यह सुविधा अनुसार जाँच है; तुरंत जवाब की अपेक्षा नहीं है। यदि enabled false हो, तो नियमित जाँच रोक दें।`,
     partnerCheckStopText: (boardName: string) =>
