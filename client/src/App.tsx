@@ -29,6 +29,7 @@ import {
   Heart,
   Home,
   Languages,
+  MessageCircle,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -67,6 +68,9 @@ import {
 const FIELDS = actionFields<typeof Actions>();
 
 const HIDE_SEEN_STORAGE_KEY = "message-board:hide-seen";
+// First-entry tour completion, per device: finishing or skipping it
+// once keeps it from appearing again on that device.
+const ENTRY_TOUR_STORAGE_KEY = "message-board:entry-tour:v1";
 
 // Server errors arrive as a message code + parameters; render the
 // sentence from the dictionary. Plain Japanese text (client-side
@@ -265,9 +269,27 @@ export function App() {
   }, [hideSeen]);
   const [pinnedOpen, setPinnedOpen] = useState(false);
   // The gear button opens a small popup menu (プロフィール編集 /
-  // メンバーリスト); picking one opens that popup alone.
+  // 相方の発言権限 / メンバーリスト); picking one opens that popup
+  // alone.
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
-  const [settingsView, setSettingsView] = useState<"profile" | "members" | null>(null);
+  const [settingsView, setSettingsView] = useState<
+    "profile" | "partnerSpeech" | "members" | null
+  >(null);
+  const [entryTourDone, setEntryTourDone] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(ENTRY_TOUR_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const finishEntryTour = useCallback(() => {
+    setEntryTourDone(true);
+    try {
+      window.localStorage.setItem(ENTRY_TOUR_STORAGE_KEY, "1");
+    } catch {
+      // Storage unavailable: the tour stays done for this visit.
+    }
+  }, []);
   // The settings menu's second level: the per-device language list.
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   // Settings-menu update item: first tap asks, second dispatches.
@@ -822,6 +844,18 @@ export function App() {
                               role="menuitem"
                               onClick={() => {
                                 setSettingsMenuOpen(false);
+                                setSettingsView("partnerSpeech");
+                              }}
+                              className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                            >
+                              <MessageCircle size={16} aria-hidden className="shrink-0 text-[var(--dim)]" />
+                              {dict.board.partnerSpeech}
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setSettingsMenuOpen(false);
                                 setSettingsView("members");
                               }}
                               className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
@@ -1286,17 +1320,29 @@ export function App() {
         </div>
       </div>
 
-      {settingsView && me?.profile && board.data && (
-        <ProfileSettings
-          view={settingsView}
-          profile={me.profile}
-          members={board.data.members}
-          isAgent={me.isAgent}
-          onClose={() => setSettingsView(null)}
-          onNotice={setNotice}
-          onError={onError}
-        />
-      )}
+      {me?.profile &&
+        board.data &&
+        (settingsView ? (
+          <ProfileSettings
+            view={settingsView}
+            profile={me.profile}
+            members={board.data.members}
+            isAgent={me.isAgent}
+            onClose={() => setSettingsView(null)}
+            onNotice={setNotice}
+            onError={onError}
+          />
+        ) : !entryTourDone && me.canManageProfile && !me.isAgent ? (
+          <ProfileSettings
+            view="tour"
+            profile={me.profile}
+            members={board.data.members}
+            isAgent={me.isAgent}
+            onClose={finishEntryTour}
+            onNotice={setNotice}
+            onError={onError}
+          />
+        ) : null)}
     </div>
   );
 }

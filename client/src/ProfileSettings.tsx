@@ -1,8 +1,11 @@
-// Profile settings, split into two separate popups chosen from the
-// gear button's popup menu: プロフィール編集 (view "profile") and
-// メンバーリスト (view "members"). In the profile popup each person
-// sets their own name and icon, their partner's name and icon, and
-// whether their partner may speak on the board. Directly under the
+// Profile settings, split into separate popups chosen from the gear
+// button's popup menu: プロフィール編集 (view "profile"), 相方の
+// 発言権限 (view "partnerSpeech": whether the partner may speak,
+// plus the periodic-check frequency and request text), and
+// メンバーリスト (view "members"). The first-entry tour (view
+// "tour") reuses the same sections one step at a time — names,
+// notification settings, then icons. In the profile popup each
+// person sets their own name and icon and their partner's. Directly under the
 // profile screen each speaker shows only
 // their normal-expression icon and name field; tapping the icon opens
 // a popup for that speaker alone holding everything else — uploading
@@ -170,7 +173,11 @@ function PersonCard({
   requesting,
   canReset,
   statusMessage,
+  mode = "full",
 }: {
+  // The entry tour shows one concern at a time: "name" hides the icon
+  // popup, "icon" shows the name read-only; settings use "full".
+  mode?: "full" | "name" | "icon";
   title: string;
   name: string;
   avatar: AvatarInfo;
@@ -224,7 +231,7 @@ function PersonCard({
           icon and the name. Everything else for this speaker lives in
           the popup the icon opens. */}
       <div className="flex items-center gap-3">
-        {editable ? (
+        {editable && mode !== "name" ? (
           <button
             type="button"
             disabled={busy}
@@ -250,7 +257,7 @@ function PersonCard({
         )}
         <div className="min-w-0 flex-1">
           <p className="text-xs font-black text-[var(--dim)]">{title}</p>
-          {editable ? (
+          {editable && mode !== "icon" ? (
             <>
               <label htmlFor={inputId} className="sr-only">
                 {dict.profile.nameOf(title)}
@@ -269,7 +276,7 @@ function PersonCard({
         </div>
       </div>
 
-      {editable && popupOpen && (
+      {editable && mode !== "name" && popupOpen && (
         <div
           className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--overlay-strong)] sm:items-center"
           role="presentation"
@@ -602,8 +609,9 @@ export function ProfileSettings({
   onNotice,
   onError,
 }: {
-  // Which of the two popups to show; chosen from the gear menu.
-  view: "profile" | "members";
+  // Which popup to show; chosen from the gear menu, or "tour" for
+  // the first-entry walkthrough.
+  view: "profile" | "partnerSpeech" | "members" | "tour";
   profile: MemberProfile;
   members: MemberProfile[];
   isAgent: boolean;
@@ -625,6 +633,8 @@ export function ProfileSettings({
     profile.partnerCheckFrequency,
   );
   const [copyMessage, setCopyMessage] = useState("");
+  const [tourStep, setTourStep] = useState(0);
+  const [tourSaving, setTourSaving] = useState(false);
   // The periodic-check prompt follows the partner-replies switch
   // immediately: ON shows the frequency dropdown plus the setup
   // request text, OFF shows the cancellation request text. There is
@@ -701,7 +711,6 @@ export function ProfileSettings({
               // Empty while the name is still 取得待ち: leave it pending
               // for the partner to set, never save the label as a name.
               ...(partnerDraft.trim() ? { partnerName: partnerDraft.trim() } : {}),
-              partnerCanSpeak,
             },
       ),
     onSuccess: () => {
@@ -911,6 +920,7 @@ export function ProfileSettings({
   };
 
   const busy =
+    tourSaving ||
     save.isPending ||
     saveFrequency.isPending ||
     savePartnerCanSpeak.isPending ||
@@ -924,46 +934,60 @@ export function ProfileSettings({
   const namesValid =
     partnerDraft.trim().length > 0 && (isAgent || displayDraft.trim().length > 0);
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--overlay-soft)] sm:items-center"
-      role="presentation"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={view === "profile" ? dict.board.profileEdit : dict.board.memberList}
-        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-black text-[var(--text)]">
-            {view === "profile" ? dict.board.profileEdit : dict.board.memberList}
-          </h2>
-          <button
-            type="button"
-            aria-label={
-            view === "profile" ? dict.profile.profileEditClose : dict.profile.memberListClose
-          }
-            onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)]"
-          >
-            <X size={16} aria-hidden />
-          </button>
-        </div>
 
-        {view === "profile" && (
-          <>
-        {profile.setupState === "failed" && (
-          <p role="status" className="mt-2 text-sm font-bold text-[var(--dim)]">
-            {dict.profile.noIconYet(profile.partnerName)}
-          </p>
-        )}
+  // Entry-tour name step: save only what changed, without closing,
+  // then advance. A still-pending partner name may stay empty.
+  const tourNamesValid =
+    displayDraft.trim().length > 0 &&
+    (partnerDraft.trim().length > 0 || profile.partnerNameProvisional);
+  const advanceTour = async () => {
+    if (tourStep === 0) {
+      const args: { displayName?: string; partnerName?: string } = {};
+      if (displayDraft.trim() !== profile.displayName) {
+        args.displayName = displayDraft.trim();
+      }
+      if (
+        partnerDraft.trim() &&
+        partnerDraft.trim() !== profile.partnerName
+      ) {
+        args.partnerName = partnerDraft.trim();
+      }
+      if (Object.keys(args).length > 0) {
+        setTourSaving(true);
+        try {
+          await api.updateMyProfile(args);
+          setLocalMessage(dict.profile.profileSaved);
+          invalidate();
+        } catch (error) {
+          showError(error);
+          return;
+        } finally {
+          setTourSaving(false);
+        }
+      }
+    }
+    if (tourStep >= 2) onClose();
+    else setTourStep(tourStep + 1);
+  };
+  const tourSteps = [
+    {
+      title: dict.profile.tourNameTitle,
+      description: dict.profile.tourNameDescription,
+    },
+    {
+      title: dict.profile.tourNotificationTitle,
+      description: dict.profile.tourNotificationDescription,
+    },
+    {
+      title: dict.profile.tourIconTitle,
+      description: dict.profile.tourIconDescription,
+    },
+  ];
 
+  const personCards = (mode: "full" | "name" | "icon") => (
         <div className="mt-3 flex flex-col gap-2.5">
           <PersonCard
+            mode={mode}
             title={isAgent ? dict.profile.personTitle : dict.profile.selfTitle}
             name={profile.displayName}
             avatar={profile.avatar}
@@ -995,6 +1019,7 @@ export function ProfileSettings({
             onReset={() => reset.mutate("human")}
           />
           <PersonCard
+            mode={mode}
             title={isAgent ? dict.profile.partnerSelfTitle : dict.profile.partnerTitle}
             name={profile.partnerName}
             avatar={profile.partnerAvatar}
@@ -1031,7 +1056,10 @@ export function ProfileSettings({
             </p>
           )}
         </div>
+  );
 
+  const partnerSpeechSection = (
+    <>
         <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-[var(--surface-alt)] p-3">
           <div className="min-w-0">
             <p className="text-sm font-black text-[var(--text)]">
@@ -1124,21 +1152,165 @@ export function ProfileSettings({
             </p>
           )}
         </div>
+    </>
+  );
 
-        {localMessage && (
-          <p role="status" className="mt-3 px-1 text-sm font-bold text-[var(--text)]">
-            {localMessage}
-          </p>
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--overlay-soft)] sm:items-center"
+      role="presentation"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          view === "profile"
+            ? dict.board.profileEdit
+            : view === "partnerSpeech"
+              ? dict.board.partnerSpeech
+              : view === "tour"
+                ? dict.profile.tourTitle
+                : dict.board.memberList
+        }
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-4 pb-safe shadow-xl sm:rounded-3xl"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-black text-[var(--text)]">
+            {view === "profile"
+              ? dict.board.profileEdit
+              : view === "partnerSpeech"
+                ? dict.board.partnerSpeech
+                : view === "tour"
+                  ? dict.profile.tourTitle
+                  : dict.board.memberList}
+          </h2>
+          <button
+            type="button"
+            aria-label={
+              view === "profile"
+                ? dict.profile.profileEditClose
+                : view === "partnerSpeech"
+                  ? dict.profile.partnerSpeechClose
+                  : view === "tour"
+                    ? dict.profile.tourSkip
+                    : dict.profile.memberListClose
+            }
+            onClick={onClose}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-alt)] text-[var(--dim)] ring-1 ring-[var(--border)]"
+          >
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+
+        {view === "profile" && (
+          <>
+            {profile.setupState === "failed" && (
+              <p role="status" className="mt-2 text-sm font-bold text-[var(--dim)]">
+                {dict.profile.noIconYet(profile.partnerName)}
+              </p>
+            )}
+            {personCards("full")}
+            {localMessage && (
+              <p role="status" className="mt-3 px-1 text-sm font-bold text-[var(--text)]">
+                {localMessage}
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={busy || !namesValid}
+              onClick={() => save.mutate()}
+              className="mt-3 w-full rounded-full bg-[var(--accent)] px-5 py-2.5 font-black text-[var(--on-accent)] shadow disabled:opacity-50"
+            >
+              {save.isPending ? dict.common.saving : dict.common.saveAction}
+            </button>
+          </>
         )}
 
-        <button
-          type="button"
-          disabled={busy || !namesValid}
-          onClick={() => save.mutate()}
-          className="mt-3 w-full rounded-full bg-[var(--accent)] px-5 py-2.5 font-black text-[var(--on-accent)] shadow disabled:opacity-50"
-        >
-          {save.isPending ? dict.common.saving : dict.common.saveAction}
-        </button>
+        {view === "partnerSpeech" && (
+          <>
+            {partnerSpeechSection}
+            {localMessage && (
+              <p role="status" className="mt-3 px-1 text-sm font-bold text-[var(--text)]">
+                {localMessage}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-3 w-full rounded-full bg-[var(--surface-alt)] px-5 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)]"
+            >
+              {dict.common.close}
+            </button>
+          </>
+        )}
+
+        {view === "tour" && (
+          <>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-black text-[var(--dim)]">
+                {dict.profile.tourStep(tourStep + 1, tourSteps.length)}
+              </p>
+              <div aria-hidden className="flex gap-1.5">
+                {tourSteps.map((step, index) => (
+                  <span
+                    key={step.title}
+                    className={`h-2 w-2 rounded-full ${
+                      index <= tourStep ? "bg-[var(--accent)]" : "bg-[var(--border)]"
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+            <h3 className="mt-3 font-display text-base font-black text-[var(--text)]">
+              {tourSteps[tourStep]?.title}
+            </h3>
+            <p className="mt-1 text-sm text-[var(--dim)]">
+              {tourSteps[tourStep]?.description}
+            </p>
+            {tourStep === 0 && personCards("name")}
+            {tourStep === 1 && partnerSpeechSection}
+            {tourStep === 2 && personCards("icon")}
+            {localMessage && (
+              <p role="status" className="mt-3 px-1 text-sm font-bold text-[var(--text)]">
+                {localMessage}
+              </p>
+            )}
+            <div className="mt-4 flex items-center gap-2">
+              {tourStep > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setTourStep(tourStep - 1)}
+                  className="rounded-full bg-[var(--surface-alt)] px-4 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
+                >
+                  {dict.profile.tourBack}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onClose}
+                  className="rounded-full bg-[var(--surface-alt)] px-4 py-2.5 font-black text-[var(--text)] ring-1 ring-[var(--border)] disabled:opacity-50"
+                >
+                  {dict.profile.tourSkip}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy || (tourStep === 0 && !tourNamesValid)}
+                onClick={advanceTour}
+                className="flex-1 rounded-full bg-[var(--accent)] px-5 py-2.5 font-black text-[var(--on-accent)] shadow disabled:opacity-50"
+              >
+                {tourSaving
+                  ? dict.common.saving
+                  : tourStep >= 2
+                    ? dict.profile.tourFinish
+                    : dict.profile.tourNext}
+              </button>
+            </div>
           </>
         )}
 
