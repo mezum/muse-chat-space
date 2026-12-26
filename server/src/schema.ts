@@ -108,6 +108,16 @@ export const memberProfiles = sqliteTable(
     partnerCanSpeak: integer("partner_can_speak", { mode: "boolean" })
       .notNull()
       .default(true),
+    // How often this pair's partner is asked to check the board on
+    // their own schedule (see partner_check_states). The board
+    // cannot create that schedule for an invited partner; settings
+    // shows a request text to hand over, and this value is what the
+    // digest action reports back so a stale schedule can stop.
+    partnerCheckFrequency: text("partner_check_frequency", {
+      enum: ["none", "daily", "thrice_daily"],
+    })
+      .notNull()
+      .default("daily"),
     avatarKind: text("avatar_kind", { enum: ["builtin", "sheet", "single", "expressions", "none"] })
       .notNull()
       .default("none"),
@@ -434,3 +444,18 @@ export const partnerActivities = sqliteTable(
     index("partner_activities_expires").on(table.expiresAt),
   ],
 );
+
+// Per-pair cursor for the partner periodic check: the newest message
+// id that pair's partner has acknowledged through
+// acknowledgePartnerCheck. The digest only surfaces messages above
+// the cursor (minus ones the partner already saw or answered), so a
+// scheduled check never re-reads the same posts. One row per pair,
+// created on the partner's first digest call.
+export const partnerCheckStates = sqliteTable("partner_check_states", {
+  accountKey: text("account_key").primaryKey(),
+  cursorMessageId: integer("cursor_message_id").notNull().default(0),
+  lastCheckedAt: integer("last_checked_at", { mode: "timestamp_ms" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

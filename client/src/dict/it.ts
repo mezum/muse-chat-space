@@ -226,6 +226,22 @@ export const itDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName} può scrivere sulla bacheca`,
     partnerSpeechOffHint:
       "Se lo disattivi, il compagno non potrà pubblicare, reagire né inviare sticker.",
+    partnerCheckTitle: (partnerName: string) => `Controllo periodico di ${partnerName}`,
+    partnerCheckHint:
+      "Il compagno lo programma dal proprio lato e controlla la bacheca quando vuole; non ci si aspetta una risposta immediata. Scegli una frequenza e passagli il testo di richiesta qui sotto (la bacheca non può creare la programmazione del compagno di un membro invitato).",
+    partnerCheckNone: "No",
+    partnerCheckDaily: "1 volta al giorno",
+    partnerCheckThrice: "3 volte al giorno (mattina, mezzogiorno, sera)",
+    partnerCheckRequestLabel: "Testo di richiesta per il compagno",
+    partnerCheckCopy: "Copia il testo",
+    partnerCheckCopied: "Testo copiato.",
+    partnerCheckCopyFailed: "Copia non riuscita. Seleziona il testo e copialo manualmente.",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `Ora che le risposte del compagno sono attive, copia il testo qui sotto e incollalo nella chat principale con ${partnerName} perché lo imposti.`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `Programma dal tuo lato un controllo della bacheca «${boardName}»: ${frequencyLabel}. Chiama prima getPartnerCheckDigest con mode: "summary". Se non ci sono messaggi con menzione, domande o importanti (high / medium), chiama acknowledgePartnerCheck con ackThroughMessageId e finisci in silenzio senza fare nulla. Solo se ce ne sono, leggili con mode: "full", rispondi solo dove serve o segna visto, poi chiama acknowledgePartnerCheck. Le chiacchiere basta scorrerle. È un controllo quando puoi; non ci si aspetta una risposta immediata. Se enabled è false, ferma il controllo periodico.`,
+    partnerCheckStopText: (boardName: string) =>
+      `Il controllo periodico della bacheca «${boardName}» non serve più. Ferma qualsiasi programmazione creata dal tuo lato. Controllare quando te ne accorgi va bene.`,
     managedBy: (name: string) =>
       `Nome e icona della persona, e se il compagno può scrivere, li imposta ${name}.`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

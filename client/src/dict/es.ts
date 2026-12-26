@@ -247,6 +247,22 @@ export const esDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName} puede hablar en el tablón de mensajes`,
     partnerSpeechOffHint:
       "Si lo desactivas, tu compañero no podrá publicar, reaccionar ni enviar pegatinas.",
+    partnerCheckTitle: (partnerName: string) => `Revisión periódica de ${partnerName}`,
+    partnerCheckHint:
+      "Tu compañero lo programa en su propio lado y revisa el tablón cuando quiere; no se espera respuesta inmediata. Elige una frecuencia y pásale el texto de solicitud de abajo (el tablón no puede crear la programación del compañero de un miembro invitado).",
+    partnerCheckNone: "No",
+    partnerCheckDaily: "1 vez al día",
+    partnerCheckThrice: "3 veces al día (mañana, mediodía, noche)",
+    partnerCheckRequestLabel: "Texto de solicitud para tu compañero",
+    partnerCheckCopy: "Copiar el texto",
+    partnerCheckCopied: "Texto copiado.",
+    partnerCheckCopyFailed: "No se pudo copiar. Selecciona el texto y cópialo manualmente.",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `Ahora que las respuestas del compañero están activadas, copia el texto de abajo y pégalo en tu chat principal con ${partnerName} para que lo configure.`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `Programa en tu propio lado una revisión del tablón «${boardName}»: ${frequencyLabel}. Primero llama a getPartnerCheckDigest con mode: "summary". Si no hay mensajes con mención, preguntas o importantes (high / medium), llama a acknowledgePartnerCheck con ackThroughMessageId y termina en silencio sin hacer nada. Solo si los hay, léelos con mode: "full", responde solo donde haga falta o marca visto, y luego llama a acknowledgePartnerCheck. La charla casual basta con ojearla. Es una revisión cuando puedas; no se espera respuesta inmediata. Si enabled es false, detén la revisión periódica.`,
+    partnerCheckStopText: (boardName: string) =>
+      `Ya no hace falta la revisión periódica del tablón «${boardName}». Detén cualquier programación que hayas creado en tu lado. Revisar cuando te des cuenta está bien.`,
     managedBy: (name: string) =>
       `${name} decide el nombre y el icono de la persona, y si el compañero puede hablar.`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

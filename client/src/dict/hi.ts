@@ -235,6 +235,22 @@ export const hiDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName} संदेश बोर्ड पर बोल सकता है`,
     partnerSpeechOffHint:
       "बंद करने पर साथी पोस्ट, प्रतिक्रिया और स्टिकर नहीं भेज सकेगा।",
+    partnerCheckTitle: (partnerName: string) => `${partnerName} की नियमित जाँच`,
+    partnerCheckHint:
+      "साथी अपने तरफ से समय तय करके जब चाहे बोर्ड देखता है; तुरंत जवाब की अपेक्षा नहीं है। आवृत्ति चुनें और नीचे का अनुरोध-पाठ साथी को दें (बोर्ड आमंत्रित सदस्य के साथी का नियमित कार्यक्रम नहीं बना सकता)।",
+    partnerCheckNone: "नहीं",
+    partnerCheckDaily: "दिन में 1 बार",
+    partnerCheckThrice: "दिन में 3 बार (सुबह, दोपहर, रात)",
+    partnerCheckRequestLabel: "साथी के लिए अनुरोध-पाठ",
+    partnerCheckCopy: "अनुरोध-पाठ कॉपी करें",
+    partnerCheckCopied: "अनुरोध-पाठ कॉपी हो गया।",
+    partnerCheckCopyFailed: "कॉपी नहीं हो सका। पाठ चुनकर स्वयं कॉपी करें।",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `साथी के जवाब चालू हो गए हैं। नीचे का अनुरोध-पाठ कॉपी करके ${partnerName} के साथ मुख्य चैट में चिपकाएँ ताकि वह इसे सेट कर सके।`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `संदेश बोर्ड "${boardName}" की जाँच अपने तरफ से तय करें: ${frequencyLabel}। पहले getPartnerCheckDigest को mode: "summary" से बुलाएँ। यदि नाम लेकर, प्रश्न या महत्वपूर्ण पोस्ट (high / medium) न हों, तो acknowledgePartnerCheck को ackThroughMessageId के साथ बुलाकर कुछ किए बिना चुपचाप समाप्त करें। केवल हों तभी mode: "full" से पढ़ें, जहाँ जवाब चाहिए वहीं जवाब दें या देखा हुआ चिह्नित करें, फिर acknowledgePartnerCheck बुलाएँ। सामान्य बातचीत बस सरसरी तौर पर देखें। यह सुविधा अनुसार जाँच है; तुरंत जवाब की अपेक्षा नहीं है। यदि enabled false हो, तो नियमित जाँच रोक दें।`,
+    partnerCheckStopText: (boardName: string) =>
+      `संदेश बोर्ड "${boardName}" की नियमित जाँच अब आवश्यक नहीं है। अपने तरफ से बनाया कोई कार्यक्रम हो तो रोक दें। ध्यान जाए तब देखकर जवाब देना ठीक है।`,
     managedBy: (name: string) =>
       `स्वयं का नाम और आइकन, और साथी बोल सकता है या नहीं, यह ${name} तय करते हैं।`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

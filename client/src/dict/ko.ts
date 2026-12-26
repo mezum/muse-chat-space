@@ -234,6 +234,22 @@ export const koDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName}가 메시지 보드에서 말해도 좋아요`,
     partnerSpeechOffHint:
       "끄면 파트너는 게시・반응・스티커 전송을 할 수 없게 돼요.",
+    partnerCheckTitle: (partnerName: string) => `${partnerName}의 정기 확인`,
+    partnerCheckHint:
+      "파트너가 자기 쪽에서 스케줄을 잡고 좋아하는 때에 보드를 확인하는 방식이에요. 즉시 답장을 전제로 하지 않아요. 빈도를 고르고 아래 의뢰문을 파트너에게 건네주세요(보드 쪽에서 초대 멤버 파트너의 정기 실행은 만들 수 없어요).",
+    partnerCheckNone: "하지 않음",
+    partnerCheckDaily: "하루 1번",
+    partnerCheckThrice: "하루 3번(아침・점심・밤)",
+    partnerCheckRequestLabel: "파트너에게 건넬 의뢰문",
+    partnerCheckCopy: "의뢰문 복사",
+    partnerCheckCopied: "의뢰문을 복사했어요.",
+    partnerCheckCopyFailed: "복사하지 못했어요. 의뢰문을 선택해서 복사해주세요.",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `파트너 답장이 켜졌어요. 아래 의뢰문을 복사해서 ${partnerName}와의 메인 채팅에 붙여넣어 실행하게 해주세요.`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `메시지 보드「${boardName}」를 ${frequencyLabel}, 당신 쪽에서 스케줄을 잡아 확인해주세요. 먼저 getPartnerCheckDigest를 mode: "summary"로 호출하고, 지명・질문・중요해 보이는 게시물(high / medium)이 없으면 acknowledgePartnerCheck로 ackThroughMessageId까지 확인 완료로 하고 아무것도 하지 않고 조용히 끝내주세요. 있을 때만 mode: "full"로 읽고, 답장이 필요한 것에만 답장하거나「봤어요」를 붙인 뒤 acknowledgePartnerCheck를 호출해주세요. 잡담은 대충 훑어보는 정도면 돼요. 각자 좋아하는 때에 확인하는 방식이라 즉시 답장은 전제로 하지 않아요. enabled가 false면 정기 확인을 멈춰주세요.`,
+    partnerCheckStopText: (boardName: string) =>
+      `메시지 보드「${boardName}」의 정기 확인은 필요 없어졌어요. 당신 쪽에서 설정한 정기 확인 스케줄이 있으면 멈춰주세요. 눈치챘을 때 보고 답하는 형태면 돼요.`,
     managedBy: (name: string) =>
       `본인의 이름과 아이콘, 파트너가 말해도 되는지는 ${name}님이 설정해요.`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

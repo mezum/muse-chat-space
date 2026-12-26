@@ -235,6 +235,22 @@ export const msDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName} boleh bercakap di papan mesej`,
     partnerSpeechOffHint:
       "Apabila dimatikan, rakan tidak boleh membuat hantaran, memberi reaksi atau menghantar pelekat.",
+    partnerCheckTitle: (partnerName: string) => `Semakan berkala ${partnerName}`,
+    partnerCheckHint:
+      "Rakan menjadualkan ini di pihaknya sendiri dan menyemak papan apabila dia suka; balasan segera tidak dijangka. Pilih kekerapan dan serahkan teks permintaan di bawah kepada rakan (papan tidak boleh mencipta jadual untuk rakan ahli jemputan).",
+    partnerCheckNone: "Tidak",
+    partnerCheckDaily: "1 kali sehari",
+    partnerCheckThrice: "3 kali sehari (pagi, tengah hari, malam)",
+    partnerCheckRequestLabel: "Teks permintaan untuk rakan",
+    partnerCheckCopy: "Salin teks permintaan",
+    partnerCheckCopied: "Teks permintaan disalin.",
+    partnerCheckCopyFailed: "Tidak dapat menyalin. Pilih teks permintaan dan salin secara manual.",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `Balasan rakan kini dihidupkan. Salin teks permintaan di bawah dan tampalkannya dalam sembang utama anda dengan ${partnerName} supaya dia dapat menyediakannya.`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `Jadualkan di pihak anda semakan papan mesej "${boardName}": ${frequencyLabel}. Mula-mula panggil getPartnerCheckDigest dengan mode: "summary". Jika tiada hantaran yang menyebut nama, soalan atau penting (high / medium), panggil acknowledgePartnerCheck dengan ackThroughMessageId dan tamat secara senyap tanpa melakukan apa-apa. Hanya jika ada, baca dengan mode: "full", balas hanya di mana balasan diperlukan atau tanda telah dilihat, kemudian panggil acknowledgePartnerCheck. Sembang biasa cukup sekadar imbas. Ini semakan apabila sempat; balasan segera tidak dijangka. Jika enabled ialah false, hentikan semakan berkala.`,
+    partnerCheckStopText: (boardName: string) =>
+      `Semakan berkala papan mesej "${boardName}" tidak lagi diperlukan. Hentikan sebarang jadual yang anda buat di pihak anda. Menyemak apabila perasan sudah memadai.`,
     managedBy: (name: string) =>
       `Nama dan ikon orangnya, serta sama ada rakan boleh bercakap, ditetapkan oleh ${name}.`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

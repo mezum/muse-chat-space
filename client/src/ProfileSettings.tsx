@@ -36,7 +36,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { bytesToBase64 } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
-import { ImagePlus, Pencil, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { Copy, ImagePlus, Pencil, RotateCcw, Send, Trash2, X } from "lucide-react";
 import type { Actions } from "../../server/src/actions";
 import { api } from "./api";
 import {
@@ -621,6 +621,24 @@ export function ProfileSettings({
     profile.partnerNameProvisional ? "" : profile.partnerName,
   );
   const [partnerCanSpeak, setPartnerCanSpeak] = useState(profile.partnerCanSpeak);
+  const [partnerCheckFrequency, setPartnerCheckFrequency] = useState(
+    profile.partnerCheckFrequency,
+  );
+  const [copyMessage, setCopyMessage] = useState("");
+  // The "paste this in your main chat" guide for the periodic-check
+  // request text. Shown when partner replies are switched on, and —
+  // until dismissed on this device — when they are already on with a
+  // check frequency chosen, so the handoff is not missed. Dismissing
+  // it (or copying the text) keeps it from nagging on every open;
+  // switching partner replies off and on again brings it back.
+  const pasteGuideKey = `message-board:partner-check-guide:${profile.accountKey}`;
+  const [showPasteGuide, setShowPasteGuide] = useState(
+    () =>
+      profile.partnerCanSpeak &&
+      profile.partnerCheckFrequency !== "none" &&
+      window.localStorage.getItem(pasteGuideKey) !== "dismissed",
+  );
+  const requestTextRef = useRef<HTMLTextAreaElement>(null);
   const [requesting, setRequesting] = useState<string | null>(null);
   const [localMessage, setLocalMessage] = useState("");
   // Another pair's pending request the owner is staging uploads for.
@@ -665,6 +683,9 @@ export function ProfileSettings({
     }
     if (profile.partnerCanSpeak !== prev.partnerCanSpeak) {
       setPartnerCanSpeak(profile.partnerCanSpeak);
+    }
+    if (profile.partnerCheckFrequency !== prev.partnerCheckFrequency) {
+      setPartnerCheckFrequency(profile.partnerCheckFrequency);
     }
     savedRef.current = profile;
   }, [profile]);
@@ -799,8 +820,55 @@ export function ProfileSettings({
     onSettled: invalidate,
   });
 
+  // The periodic-check frequency saves immediately on selection (it
+  // is the partner's workload, so either side of the pair may change
+  // it), so the request text below always shows the saved value.
+  const saveFrequency = useMutation({
+    mutationFn: (frequency: MemberProfile["partnerCheckFrequency"]) =>
+      api.updateMyProfile({ partnerCheckFrequency: frequency }),
+    onError: (error) => {
+      setPartnerCheckFrequency(profile.partnerCheckFrequency);
+      showError(error);
+    },
+    onSettled: invalidate,
+  });
+  const chooseFrequency = (frequency: MemberProfile["partnerCheckFrequency"]) => {
+    if (frequency === partnerCheckFrequency) return;
+    setPartnerCheckFrequency(frequency);
+    setCopyMessage("");
+    if (frequency === "none") setShowPasteGuide(false);
+    saveFrequency.mutate(frequency);
+  };
+  const boardName = document.title || dict.board.title;
+  const frequencyLabel =
+    partnerCheckFrequency === "thrice_daily"
+      ? dict.profile.partnerCheckThrice
+      : dict.profile.partnerCheckDaily;
+  const partnerCheckRequestText =
+    partnerCheckFrequency === "none"
+      ? dict.profile.partnerCheckStopText(boardName)
+      : dict.profile.partnerCheckRequestText(boardName, frequencyLabel);
+  const dismissPasteGuide = () => {
+    setShowPasteGuide(false);
+    window.localStorage.setItem(pasteGuideKey, "dismissed");
+  };
+  const copyRequestText = async () => {
+    try {
+      await navigator.clipboard.writeText(partnerCheckRequestText);
+      setCopyMessage(dict.profile.partnerCheckCopied);
+      dismissPasteGuide();
+    } catch {
+      // Clipboard API unavailable (permissions, non-secure context):
+      // select the text so it can still be copied by hand.
+      requestTextRef.current?.focus();
+      requestTextRef.current?.select();
+      setCopyMessage(dict.profile.partnerCheckCopyFailed);
+    }
+  };
+
   const busy =
     save.isPending ||
+    saveFrequency.isPending ||
     upload.isPending ||
     uploadExpression.isPending ||
     uploadStagedExpression.isPending ||
@@ -934,7 +1002,14 @@ export function ProfileSettings({
             aria-checked={partnerCanSpeak}
             aria-label={dict.profile.partnerCanSpeak(profile.partnerName)}
             disabled={isAgent || busy}
-            onClick={() => setPartnerCanSpeak((v) => !v)}
+            onClick={() => {
+              const next = !partnerCanSpeak;
+              setPartnerCanSpeak(next);
+              if (next && partnerCheckFrequency !== "none") {
+                window.localStorage.removeItem(pasteGuideKey);
+                setShowPasteGuide(true);
+              }
+            }}
             className={`relative h-8 w-14 shrink-0 rounded-full transition disabled:opacity-50 ${
               partnerCanSpeak ? "bg-[var(--accent)]" : "bg-[var(--border)]"
             }`}
@@ -952,6 +1027,84 @@ export function ProfileSettings({
             {dict.profile.managedBy(profile.displayName)}
           </p>
         )}
+
+        <div className="mt-3 rounded-2xl bg-[var(--surface-alt)] p-3">
+          <p className="text-sm font-black text-[var(--text)]">
+            {dict.profile.partnerCheckTitle(profile.partnerName)}
+          </p>
+          <p className="mt-0.5 text-xs text-[var(--dim)]">
+            {dict.profile.partnerCheckHint}
+          </p>
+          <div
+            role="radiogroup"
+            aria-label={dict.profile.partnerCheckTitle(profile.partnerName)}
+            className="mt-2 flex flex-wrap gap-1.5"
+          >
+            {(
+              [
+                ["none", dict.profile.partnerCheckNone],
+                ["daily", dict.profile.partnerCheckDaily],
+                ["thrice_daily", dict.profile.partnerCheckThrice],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={partnerCheckFrequency === value}
+                disabled={busy}
+                onClick={() => chooseFrequency(value)}
+                className={`rounded-full px-3 py-1.5 text-sm font-bold ring-1 ring-[var(--border)] disabled:opacity-50 ${
+                  partnerCheckFrequency === value
+                    ? "bg-[var(--accent)] text-[var(--on-accent)]"
+                    : "bg-[var(--surface)] text-[var(--text)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {showPasteGuide && partnerCanSpeak && partnerCheckFrequency !== "none" && (
+            <div className="mt-2 flex items-start gap-2 rounded-xl bg-[var(--surface)] p-2.5 ring-1 ring-[var(--accent)]">
+              <p role="status" className="min-w-0 flex-1 text-xs font-bold text-[var(--text)]">
+                {dict.profile.partnerCheckPasteHint(profile.partnerName)}
+              </p>
+              <button
+                type="button"
+                aria-label={dict.common.close}
+                onClick={dismissPasteGuide}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--dim)] ring-1 ring-[var(--border)]"
+              >
+                <X size={12} aria-hidden />
+              </button>
+            </div>
+          )}
+          <label className="mt-2 block text-xs font-bold text-[var(--dim)]">
+            {dict.profile.partnerCheckRequestLabel}
+            <textarea
+              ref={requestTextRef}
+              readOnly
+              rows={5}
+              value={partnerCheckRequestText}
+              className="mt-1 w-full resize-y rounded-xl bg-[var(--surface)] p-2.5 text-xs font-normal text-[var(--text)] ring-1 ring-[var(--border)]"
+            />
+          </label>
+          <div className="mt-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={copyRequestText}
+              className="flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-black text-[var(--on-accent)] shadow"
+            >
+              <Copy size={14} aria-hidden />
+              {dict.profile.partnerCheckCopy}
+            </button>
+            {copyMessage && (
+              <p role="status" className="text-xs font-bold text-[var(--text)]">
+                {copyMessage}
+              </p>
+            )}
+          </div>
+        </div>
 
         {localMessage && (
           <p role="status" className="mt-3 px-1 text-sm font-bold text-[var(--text)]">

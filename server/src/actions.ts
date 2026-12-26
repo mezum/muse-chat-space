@@ -42,6 +42,12 @@ import {
   type PartnerReactionPair,
 } from "./prompts";
 import { serverDict } from "./dict";
+import {
+  classifyPartnerCheckMessage,
+  selectPartnerCheckDigest,
+  type PartnerCheckFrequency,
+  type PartnerCheckPriority,
+} from "./partner-check";
 
 const expressionSchema = z.enum([
   "normal",
@@ -76,6 +82,7 @@ interface ProfileData {
   partnerNameProvisional: boolean;
   shortName: string;
   partnerCanSpeak: boolean;
+  partnerCheckFrequency: PartnerCheckFrequency;
   avatarKind: AvatarKind;
   avatarBlobKey: string | null;
   generatedAvatarBlobKey: string | null;
@@ -228,6 +235,7 @@ function provisionalProfile(me: Caller): ProfileData | null {
     partnerNameProvisional: true,
     shortName: shortFromDisplay(displayName),
     partnerCanSpeak: true,
+    partnerCheckFrequency: "daily",
     avatarKind: "none",
     avatarBlobKey: null,
     generatedAvatarBlobKey: null,
@@ -316,6 +324,7 @@ async function ensureProfile(
       partnerNameProvisional: true,
       shortName: uniqueShortName(shortFromDisplay(displayName), profiles, me.accountKey),
       partnerCanSpeak: true,
+    partnerCheckFrequency: "daily",
       avatarKind: "none",
       avatarBlobKey: null,
       generatedAvatarBlobKey: null,
@@ -891,6 +900,7 @@ const profileSchema = z.object({
   partnerNameProvisional: z.boolean(),
   shortName: z.string(),
   partnerCanSpeak: z.boolean(),
+  partnerCheckFrequency: z.enum(["none", "daily", "thrice_daily"]),
   isOwner: z.boolean(),
   setupState: z.enum(["generating", "ready", "failed"]),
   exists: z.boolean(),
@@ -948,6 +958,7 @@ async function publicProfile(ctx: Ctx, profile: ProfileData): Promise<PublicProf
     partnerNameProvisional: profile.partnerNameProvisional,
     shortName: profile.shortName,
     partnerCanSpeak: profile.partnerCanSpeak,
+    partnerCheckFrequency: profile.partnerCheckFrequency,
     isOwner: profile.isOwner,
     setupState: profile.setupState,
     exists: profile.exists,
@@ -2607,6 +2618,68 @@ async function requestAvatarFor(
   return { profile, request, dispatched };
 }
 
+// --- Partner periodic check ----------------------------------------------
+// A complement to dispatch/relay for partners a dispatch cannot
+// reach: each partner schedules checks on their own side (the board
+// cannot create a schedule for an invited partner) and asks here
+// what is new since their cursor. Summary mode returns counts and
+// priority ids only, so an empty check stays cheap; full mode adds
+// the priority messages and a few casual snippets. Acknowledging
+// advances the cursor monotonically, and messages the partner
+// already saw or answered are excluded even before the cursor
+// passes them, so replying never causes a re-read.
+
+const partnerCheckFrequencySchema = z.enum(["none", "daily", "thrice_daily"]);
+const partnerCheckPrioritySchema = z.enum(["high", "medium", "low"]);
+
+const partnerCheckMessageSchema = z.object({
+  id: z.number(),
+  authorLabel: z.string(),
+  body: z.string(),
+  isSticker: z.boolean(),
+  pinned: z.boolean(),
+  priority: partnerCheckPrioritySchema,
+  createdAt: z.string(),
+});
+
+async function requirePartnerCheckIdentity(ctx: Ctx): Promise<Identity> {
+  const me = await resolveIdentity(ctx, { createProfile: false });
+  // The partner themselves: an invited partner under their verified
+  // agent identity, the owner's partner acting directly, or the
+  // owner's partner's own schedule (delegate "schedule" on the owner
+  // account). A human opening the page, an on-behalf-of caller, and
+  // assignment task tokens never qualify.
+  const isPartner =
+    me.accountKey !== null &&
+    me.profile !== null &&
+    me.profile.exists &&
+    !me.onBehalfOf &&
+    !me.taskScope &&
+    ((me.isAgent && me.direct) ||
+      (me.isOwner && me.delegate === "schedule"));
+  if (!isPartner) throw messageError("error.member_required");
+  return me;
+}
+
+async function loadPartnerCheckState(
+  ctx: Ctx,
+  accountKey: string,
+): Promise<{ cursorMessageId: number; lastCheckedAt: Date | null }> {
+  const db = ctx.db<typeof schema>();
+  await db
+    .insert(schema.partnerCheckStates)
+    .values({ accountKey, cursorMessageId: 0 })
+    .onConflictDoNothing();
+  const [row] = await db
+    .select()
+    .from(schema.partnerCheckStates)
+    .where(eq(schema.partnerCheckStates.accountKey, accountKey));
+  return {
+    cursorMessageId: row?.cursorMessageId ?? 0,
+    lastCheckedAt: row?.lastCheckedAt ?? null,
+  };
+}
+
 export const Actions = {
   listBoard: defineAction({
     description: actionDescriptions.listBoard,
@@ -3840,6 +3913,9 @@ export const Actions = {
         .max(20, encodeMessage("validation.name_too_long", { limit: 20 }))
         .optional(),
       partnerCanSpeak: z.boolean().optional(),
+      partnerCheckFrequency: z
+        .enum(["none", "daily", "thrice_daily"])
+        .optional(),
       taskToken: taskTokenSchema,
     }),
     response: z.object({ profile: profileSchema }),
@@ -3850,7 +3926,8 @@ export const Actions = {
       if (
         args.displayName === undefined &&
         args.partnerName === undefined &&
-        args.partnerCanSpeak === undefined
+        args.partnerCanSpeak === undefined &&
+        args.partnerCheckFrequency === undefined
       ) {
         throw messageError("error.profile_no_changes");
       }
@@ -3897,6 +3974,11 @@ export const Actions = {
               ? profile.shortName
               : uniqueShortName(shortFromDisplay(displayName), others, profile.accountKey),
           partnerCanSpeak: args.partnerCanSpeak ?? profile.partnerCanSpeak,
+          // Either side of the pair may set how often the partner
+          // is asked to check: it is the partner's workload, so the
+          // partner can also turn it down or off.
+          partnerCheckFrequency:
+            args.partnerCheckFrequency ?? profile.partnerCheckFrequency,
           updatedAt: new Date(),
         })
         .where(eq(schema.memberProfiles.accountKey, profile.accountKey));
@@ -4664,6 +4746,219 @@ export const Actions = {
           });
       }
       return { ok: true };
+    },
+  }),
+  getPartnerCheckDigest: defineAction({
+    description: actionDescriptions.getPartnerCheckDigest,
+    request: z.object({
+      mode: z.enum(["summary", "full"]).optional(),
+    }),
+    response: z.object({
+      frequency: partnerCheckFrequencySchema,
+      enabled: z.boolean(),
+      partnerCanSpeak: z.boolean(),
+      cursorMessageId: z.number(),
+      ackThroughMessageId: z.number(),
+      hasMore: z.boolean(),
+      counts: z.object({
+        high: z.number(),
+        medium: z.number(),
+        low: z.number(),
+        total: z.number(),
+      }),
+      priorityMessageIds: z.array(z.number()),
+      messages: z.array(partnerCheckMessageSchema),
+      casualSnippets: z.array(partnerCheckMessageSchema),
+    }),
+    async handler(ctx, args) {
+      const me = await requirePartnerCheckIdentity(ctx);
+      const profile = me.profile;
+      if (!profile || !me.accountKey) {
+        throw messageError("error.member_required");
+      }
+      const db = ctx.db<typeof schema>();
+      const state = await loadPartnerCheckState(ctx, me.accountKey);
+      const now = new Date();
+      await db
+        .update(schema.partnerCheckStates)
+        .set({ lastCheckedAt: now, updatedAt: now })
+        .where(eq(schema.partnerCheckStates.accountKey, me.accountKey));
+      const empty = {
+        frequency: profile.partnerCheckFrequency,
+        enabled: false,
+        partnerCanSpeak: profile.partnerCanSpeak,
+        cursorMessageId: state.cursorMessageId,
+        ackThroughMessageId: state.cursorMessageId,
+        hasMore: false,
+        counts: { high: 0, medium: 0, low: 0, total: 0 },
+        priorityMessageIds: [] as number[],
+        messages: [] as z.infer<typeof partnerCheckMessageSchema>[],
+        casualSnippets: [] as z.infer<typeof partnerCheckMessageSchema>[],
+      };
+      // Frequency "none" (or speaking switched off) means the
+      // schedule should stop: report that plainly instead of
+      // handing over posts the partner may not answer.
+      if (profile.partnerCheckFrequency === "none" || !profile.partnerCanSpeak) {
+        return empty;
+      }
+      // Scan a bounded window above the cursor, oldest first, so
+      // the ack cursor can advance contiguously and a long absence
+      // drains over a few checks instead of one huge read.
+      const SCAN_LIMIT = 200;
+      const rows = await db
+        .select()
+        .from(schema.messages)
+        .where(gt(schema.messages.id, state.cursorMessageId))
+        .orderBy(asc(schema.messages.id))
+        .limit(SCAN_LIMIT + 1);
+      const hasMore = rows.length > SCAN_LIMIT;
+      const scanned = hasMore ? rows.slice(0, SCAN_LIMIT) : rows;
+      const scannedThrough =
+        scanned[scanned.length - 1]?.id ?? state.cursorMessageId;
+      const scannedIds = scanned.map((row) => row.id);
+      // The partner's speaker key is always "<account>:agent", even
+      // when the owner's own schedule calls in as the owner account
+      // (me.key is then just "owner"); seen marks and the partner's
+      // own posts are stored under the agent key.
+      const partnerKey = `${me.accountKey}:agent`;
+      const [seenRows, activityRows, profiles] = await Promise.all([
+        scannedIds.length > 0
+          ? db
+              .select({ messageId: schema.reactions.messageId })
+              .from(schema.reactions)
+              .where(
+                and(
+                  inArray(schema.reactions.messageId, scannedIds),
+                  eq(schema.reactions.kind, "seen"),
+                  eq(schema.reactions.reactorKey, partnerKey),
+                ),
+              )
+          : Promise.resolve([]),
+        scannedIds.length > 0
+          ? db
+              .select()
+              .from(schema.partnerActivities)
+              .where(
+                and(
+                  eq(schema.partnerActivities.accountKey, me.accountKey),
+                  inArray(schema.partnerActivities.messageId, scannedIds),
+                ),
+              )
+          : Promise.resolve([]),
+        loadProfiles(ctx),
+      ]);
+      const seenIds = new Set(seenRows.map((row) => row.messageId));
+      const activityByMessage = new Map(
+        activityRows.map((row) => [row.messageId, row]),
+      );
+      type DigestItem = {
+        message: z.infer<typeof partnerCheckMessageSchema>;
+        priority: PartnerCheckPriority;
+      };
+      const items: DigestItem[] = [];
+      for (const row of scanned) {
+        // Never surface the partner's own posts, posts they already
+        // marked seen, or assignments they already answered.
+        if (row.authorKey === partnerKey) continue;
+        if (seenIds.has(row.id)) continue;
+        const activity = activityByMessage.get(row.id);
+        if (activity?.completedAt) continue;
+        const priority = classifyPartnerCheckMessage(
+          {
+            id: row.id,
+            body: row.body,
+            pinned: row.pinned,
+            notified: row.notifiedAt !== null,
+            assignmentCasual: activity ? activity.casual : null,
+          },
+          profile.partnerName,
+        );
+        items.push({
+          priority,
+          message: {
+            id: row.id,
+            authorLabel: labelForKey(profiles, row.authorKey, row.authorLabel),
+            body: row.body.slice(0, 600),
+            isSticker: row.stickerId !== null,
+            pinned: row.pinned,
+            priority,
+            createdAt: row.createdAt.toISOString(),
+          },
+        });
+      }
+      const counts = {
+        high: items.filter((item) => item.priority === "high").length,
+        medium: items.filter((item) => item.priority === "medium").length,
+        low: items.filter((item) => item.priority === "low").length,
+        total: items.length,
+      };
+      const selection = selectPartnerCheckDigest(
+        items,
+        state.cursorMessageId,
+        scannedThrough,
+        { priority: 20, casualSnippets: 5 },
+      );
+      const full = args.mode === "full";
+      return {
+        frequency: profile.partnerCheckFrequency,
+        enabled: true,
+        partnerCanSpeak: profile.partnerCanSpeak,
+        cursorMessageId: state.cursorMessageId,
+        ackThroughMessageId: selection.ackThroughMessageId,
+        hasMore,
+        counts,
+        priorityMessageIds: selection.priority.map((message) => message.id),
+        messages: full ? selection.priority : [],
+        casualSnippets: full ? selection.casualSnippets : [],
+      };
+    },
+  }),
+
+  acknowledgePartnerCheck: defineAction({
+    description: actionDescriptions.acknowledgePartnerCheck,
+    request: z.object({
+      throughMessageId: z.number().int().nonnegative(),
+    }),
+    response: z.object({
+      cursorMessageId: z.number(),
+    }),
+    async handler(ctx, args) {
+      const me = await requirePartnerCheckIdentity(ctx);
+      if (!me.accountKey) throw messageError("error.member_required");
+      const db = ctx.db<typeof schema>();
+      const state = await loadPartnerCheckState(ctx, me.accountKey);
+      const [latest] = await db
+        .select({ id: schema.messages.id })
+        .from(schema.messages)
+        .orderBy(desc(schema.messages.id))
+        .limit(1);
+      // Monotonic and capped at a real message: a stale or repeated
+      // acknowledgement never moves the cursor backwards, and a
+      // bogus future id cannot skip posts that arrive later.
+      const target = Math.min(args.throughMessageId, latest?.id ?? 0);
+      const now = new Date();
+      if (target > state.cursorMessageId) {
+        await db
+          .update(schema.partnerCheckStates)
+          .set({
+            cursorMessageId: target,
+            lastCheckedAt: now,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(schema.partnerCheckStates.accountKey, me.accountKey),
+              lt(schema.partnerCheckStates.cursorMessageId, target),
+            ),
+          );
+      } else {
+        await db
+          .update(schema.partnerCheckStates)
+          .set({ lastCheckedAt: now, updatedAt: now })
+          .where(eq(schema.partnerCheckStates.accountKey, me.accountKey));
+      }
+      const updated = await loadPartnerCheckState(ctx, me.accountKey);
+      return { cursorMessageId: updated.cursorMessageId };
     },
   }),
 } satisfies ActionsModule;

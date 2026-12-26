@@ -242,6 +242,22 @@ export const frDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName} peut parler sur le tableau de messages`,
     partnerSpeechOffHint:
       "Si c'est désactivé, ton compagnon ne pourra plus poster, réagir ni envoyer d'autocollants.",
+    partnerCheckTitle: (partnerName: string) => `Vérification périodique de ${partnerName}`,
+    partnerCheckHint:
+      "Ton compagnon programme cela de son côté et vérifie le tableau quand il veut ; aucune réponse immédiate n'est attendue. Choisis une fréquence, puis transmets-lui le texte de demande ci-dessous (le tableau ne peut pas créer la programmation du compagnon d'un membre invité).",
+    partnerCheckNone: "Non",
+    partnerCheckDaily: "1 fois par jour",
+    partnerCheckThrice: "3 fois par jour (matin, midi, soir)",
+    partnerCheckRequestLabel: "Texte de demande pour ton compagnon",
+    partnerCheckCopy: "Copier le texte",
+    partnerCheckCopied: "Texte copié.",
+    partnerCheckCopyFailed: "Copie impossible. Sélectionne le texte et copie-le manuellement.",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `Maintenant que les réponses du compagnon sont activées, copie le texte ci-dessous et colle-le dans ta conversation principale avec ${partnerName} pour qu'il le mette en place.`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `Programme de ton côté une vérification du tableau « ${boardName} » : ${frequencyLabel}. Appelle d'abord getPartnerCheckDigest avec mode: "summary". S'il n'y a aucun message avec mention, question ou important (high / medium), appelle acknowledgePartnerCheck avec ackThroughMessageId et termine en silence sans rien faire. Seulement s'il y en a, lis-les avec mode: "full", réponds uniquement où c'est utile ou marque vu, puis appelle acknowledgePartnerCheck. La discussion casual peut juste être survolée. C'est une vérification quand tu peux ; aucune réponse immédiate n'est attendue. Si enabled vaut false, arrête la vérification périodique.`,
+    partnerCheckStopText: (boardName: string) =>
+      `La vérification périodique du tableau « ${boardName} » n'est plus nécessaire. Arrête toute programmation créée de ton côté. Vérifier quand tu t'en aperçois suffit.`,
     managedBy: (name: string) =>
       `Le nom et l'icône de la personne, ainsi que le droit de parole du compagnon, sont réglés par ${name}.`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

@@ -64,6 +64,13 @@
       "when": 1798176060000,
       "tag": "0009_reaction_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798262492133,
+      "tag": "0010_partner_periodic_check",
+      "breakpoints": true
     }
   ]
 }

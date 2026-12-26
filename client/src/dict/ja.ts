@@ -240,6 +240,22 @@ export const jaDict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName}が伝言ボードで喋っていい`,
     partnerSpeechOffHint:
       "オフにすると、相方は投稿・リアクション・ステッカー送信ができなくなります。",
+    partnerCheckTitle: (partnerName: string) => `${partnerName}の定期確認`,
+    partnerCheckHint:
+      "相方が自分の側でスケジュールして、好きな時にボードを確認する方式です。即時返信は前提にしません。頻度を選んで保存し、下の依頼文を相方へ渡してください（ボード側から招待メンバーの相方の定期実行は作れません）。",
+    partnerCheckNone: "しない",
+    partnerCheckDaily: "1日1回",
+    partnerCheckThrice: "1日3回（朝・昼・夜）",
+    partnerCheckRequestLabel: "相方へ渡す依頼文",
+    partnerCheckCopy: "依頼文をコピー",
+    partnerCheckCopied: "依頼文をコピーしました。",
+    partnerCheckCopyFailed: "コピーできませんでした。依頼文を選択してコピーしてください。",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `相方の返答を有効にしたら、下の依頼文をコピーして、${partnerName}とのメインチャットで貼り付けて実行してもらってね。`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `伝言ボード「${boardName}」を${frequencyLabel}、あなたの側でスケジュールして確認してください。まず getPartnerCheckDigest を mode: "summary" で呼び、名指し・質問・重要そうな投稿（high / medium）が無ければ acknowledgePartnerCheck で ackThroughMessageId まで確認済みにして、何もせず静かに終わってください。ある場合だけ mode: "full" で読んで、返事が要るものにだけ返事するか「見たよ」を付け、最後に acknowledgePartnerCheck を呼んでください。雑談はまとめて眺める程度で大丈夫です。各自好きな時に確認する方式で、即時返信は前提にしません。enabled が false なら定期確認を止めてください。`,
+    partnerCheckStopText: (boardName: string) =>
+      `伝言ボード「${boardName}」の定期確認は不要になりました。あなたの側で設定した定期確認のスケジュールがあれば止めてください。気づいた時に見て返す形で大丈夫です。`,
     managedBy: (name: string) =>
       `本人の名前とアイコン、相方が喋っていいかどうかは、${name}が設定します。`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

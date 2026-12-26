@@ -226,6 +226,22 @@ export const ptDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName} pode escrever no quadro de recados`,
     partnerSpeechOffHint:
       "Se desligar, o parceiro não poderá publicar, reagir nem enviar figurinhas.",
+    partnerCheckTitle: (partnerName: string) => `Verificação periódica de ${partnerName}`,
+    partnerCheckHint:
+      "Seu parceiro agenda isso do próprio lado e verifica o quadro quando quiser; não se espera resposta imediata. Escolha uma frequência e passe a ele o texto de solicitação abaixo (o quadro não pode criar o agendamento do parceiro de um membro convidado).",
+    partnerCheckNone: "Não",
+    partnerCheckDaily: "1 vez por dia",
+    partnerCheckThrice: "3 vezes por dia (manhã, meio-dia, noite)",
+    partnerCheckRequestLabel: "Texto de solicitação para o parceiro",
+    partnerCheckCopy: "Copiar o texto",
+    partnerCheckCopied: "Texto copiado.",
+    partnerCheckCopyFailed: "Não foi possível copiar. Selecione o texto e copie manualmente.",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `Agora que as respostas do parceiro estão ativadas, copie o texto abaixo e cole no seu chat principal com ${partnerName} para ele configurar.`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `Agende do seu lado uma verificação do quadro de recados "${boardName}": ${frequencyLabel}. Primeiro chame getPartnerCheckDigest com mode: "summary". Se não houver mensagens com menção, pergunta ou importantes (high / medium), chame acknowledgePartnerCheck com ackThroughMessageId e termine em silêncio sem fazer nada. Só se houver, leia com mode: "full", responda apenas onde for necessário ou marque visto, depois chame acknowledgePartnerCheck. Conversa casual basta passar os olhos. É uma verificação quando puder; não se espera resposta imediata. Se enabled for false, pare a verificação periódica.`,
+    partnerCheckStopText: (boardName: string) =>
+      `A verificação periódica do quadro de recados "${boardName}" não é mais necessária. Pare qualquer agendamento criado do seu lado. Verificar quando perceber está ótimo.`,
     managedBy: (name: string) =>
       `O nome e o ícone da pessoa, e se o parceiro pode escrever, quem define é ${name}.`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>

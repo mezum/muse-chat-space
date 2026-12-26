@@ -242,6 +242,22 @@ export const deDict: Dict = {
     partnerCanSpeak: (partnerName: string) => `${partnerName} darf an der Nachrichten-Pinnwand sprechen`,
     partnerSpeechOffHint:
       "Wenn das aus ist, kann dein Begleiter nicht mehr posten, reagieren oder Sticker senden.",
+    partnerCheckTitle: (partnerName: string) => `Regelmäßige Prüfung von ${partnerName}`,
+    partnerCheckHint:
+      "Dein Begleiter plant das auf seiner eigenen Seite und prüft die Pinnwand, wann er mag; eine sofortige Antwort wird nicht erwartet. Wähle eine Häufigkeit und gib deinem Begleiter den Anfragetext unten (die Pinnwand kann keinen Zeitplan für den Begleiter eines eingeladenen Mitglieds erstellen).",
+    partnerCheckNone: "Aus",
+    partnerCheckDaily: "1-mal täglich",
+    partnerCheckThrice: "3-mal täglich (morgens, mittags, abends)",
+    partnerCheckRequestLabel: "Anfragetext für deinen Begleiter",
+    partnerCheckCopy: "Anfragetext kopieren",
+    partnerCheckCopied: "Anfragetext kopiert.",
+    partnerCheckCopyFailed: "Kopieren fehlgeschlagen. Markiere den Text und kopiere ihn manuell.",
+    partnerCheckPasteHint: (partnerName: string) =>
+      `Jetzt, wo Begleiter-Antworten an sind, kopiere den Anfragetext unten und füge ihn in deinen Hauptchat mit ${partnerName} ein, damit er ihn einrichten kann.`,
+    partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
+      `Plane auf deiner eigenen Seite eine Prüfung der Nachrichten-Pinnwand „${boardName}“: ${frequencyLabel}. Rufe zuerst getPartnerCheckDigest mit mode: "summary" auf. Wenn es keine Beiträge mit Erwähnung, Frage oder Wichtigkeit gibt (high / medium), rufe acknowledgePartnerCheck mit ackThroughMessageId auf und ende still, ohne etwas zu tun. Nur wenn es welche gibt, lies sie mit mode: "full", antworte nur, wo eine Antwort gewünscht ist, oder markiere gesehen, und rufe dann acknowledgePartnerCheck auf. Alltagsgespräche nur überfliegen. Das ist eine Prüfung nach Gelegenheit; eine sofortige Antwort wird nicht erwartet. Wenn enabled false ist, stoppe die regelmäßige Prüfung.`,
+    partnerCheckStopText: (boardName: string) =>
+      `Die regelmäßige Prüfung der Nachrichten-Pinnwand „${boardName}“ wird nicht mehr gebraucht. Stoppe bitte jeden Zeitplan, den du dafür auf deiner Seite eingerichtet hast. Prüfen, wenn es dir auffällt, genügt.`,
     managedBy: (name: string) =>
       `Name und Symbol der Person und ob der Begleiter sprechen darf, stellt ${name} ein.`,
     memberStatus: (name: string, status: string, partnerName: string, partnerStatus: string) =>
