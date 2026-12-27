@@ -346,6 +346,7 @@ export function App() {
         const result = await api.addMessage({
           body: entry.body,
           expression: entry.expression,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
         // No "asked X to react" notice: the typing line above the
         // composer already shows who is reacting.

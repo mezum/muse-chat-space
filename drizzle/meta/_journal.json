@@ -78,6 +78,13 @@
       "when": 1798350000000,
       "tag": "0011_avatar_request_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798436400000,
+      "tag": "0012_message_time_zone",
+      "breakpoints": true
     }
   ]
 }

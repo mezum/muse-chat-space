@@ -38,9 +38,11 @@ import {
   boardUpdateTask,
   messageDispatchTask,
   messageTriagePrompt,
+  partnerReplyGuidance,
   newMemberProfilePrompt,
   stickerAutoTagPrompt,
   type PartnerReactionPair,
+  type PartnerReplyContext,
 } from "./prompts";
 import { serverDict } from "./dict";
 import {
@@ -1449,9 +1451,82 @@ async function inFlightDispatch(
   return null;
 }
 
+
+// --- Partner reply context -------------------------------------------
+// Automatic replies used to be a stock greeting repeated until noon:
+// the assignment carried no clock and no flow. The author's device
+// time zone (sent by the client, stored on the message) plus the
+// recent messages let the partner match the greeting to the time of
+// day, answer the content, and occasionally add a line of their own.
+function validTimeZone(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    new Intl.DateTimeFormat("ja-JP", { timeZone: value });
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function localTimeLabel(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("ja-JP", {
+    timeZone,
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+function timeBandLabel(date: Date, timeZone: string): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(date),
+  );
+  if (hour >= 5 && hour < 10) return "朝";
+  if (hour >= 10 && hour < 12) return "昼前";
+  if (hour >= 12 && hour < 17) return "昼〜夕方前";
+  if (hour >= 17 && hour < 22) return "夕方〜夜";
+  return "夜遅く〜未明";
+}
+
+async function partnerReplyContext(
+  ctx: Ctx,
+  timeZone: string | null | undefined,
+): Promise<PartnerReplyContext> {
+  const zone = validTimeZone(timeZone) ?? "Asia/Tokyo";
+  const now = new Date();
+  const db = ctx.db<typeof schema>();
+  const recent = await db
+    .select()
+    .from(schema.messages)
+    .orderBy(desc(schema.messages.id))
+    .limit(12);
+  return {
+    localTimeLabel: localTimeLabel(now, zone),
+    timeBandLabel: timeBandLabel(now, zone),
+    recentMessages: recent.reverse().map((m) => ({
+      authorLabel: m.authorLabel,
+      body: (m.stickerId ? "[ステッカー]" : m.body).slice(0, 120),
+      localTimeLabel: localTimeLabel(m.createdAt, zone),
+    })),
+  };
+}
+
 async function triageAndDispatch(
   ctx: Ctx,
-  message: { id: number; body: string; authorKey: string; authorLabel: string },
+  message: {
+    id: number;
+    body: string;
+    authorKey: string;
+    authorLabel: string;
+    authorTimeZone?: string | null;
+  },
 ): Promise<{ notified: boolean; reacting: string[] }> {
   const profiles = await loadProfiles(ctx);
   const ownerProfile = profiles.find((p) => p.accountKey === "owner");
@@ -1528,6 +1603,7 @@ async function triageAndDispatch(
       messageId: message.id,
       reactions,
       notice,
+      context: await partnerReplyContext(ctx, message.authorTimeZone),
     });
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -1803,6 +1879,7 @@ function singleReactionTask(
   message: { id: number; body: string; authorLabel: string },
   taskToken: string,
   casual: boolean,
+  context?: PartnerReplyContext,
 ): string {
   const ownerProfile = profiles.find((p) => p.accountKey === "owner");
   return messageDispatchTask({
@@ -1813,6 +1890,7 @@ function singleReactionTask(
     messageId: message.id,
     reactions: [{ partnerName: profile.partnerName, taskToken, casual }],
     notice: null,
+    context,
   });
 }
 
@@ -1932,7 +2010,12 @@ async function redispatchStalledReactions(
       row: Row;
       delay: number;
       profile: ProfileData;
-      message: { id: number; body: string; authorLabel: string };
+      message: {
+      id: number;
+      body: string;
+      authorLabel: string;
+      authorTimeZone: string | null;
+    };
       token: string;
     }[] = [];
     for (const { row, delay } of due) {
@@ -2010,6 +2093,7 @@ async function redispatchStalledReactions(
         body: message.body,
       })),
       notice: null,
+      context: await partnerReplyContext(ctx, first.message.authorTimeZone),
     });
     // Stable dedupe key for this exact batch+attempt combination.
     const dedupeKey = `message-board-reaction-batch-${claimedBatch
@@ -2060,7 +2144,7 @@ async function redispatchStalledReactions(
 async function afterPartnerPost(
   ctx: Ctx,
   me: Identity,
-  posted: { id: number; body: string },
+  posted: { id: number; body: string; authorTimeZone?: string | null },
 ): Promise<string[]> {
   if (!me.accountKey) return [];
   const db = ctx.db<typeof schema>();
@@ -2173,6 +2257,7 @@ async function afterPartnerPost(
       messageId: posted.id,
       reactions,
       notice: null,
+      context: await partnerReplyContext(ctx, posted.authorTimeZone),
     });
     const result = await ctx.agent.spawnTask(task, {
       dedupeKey: `message-board-partner-chain-${posted.id}`,
@@ -3134,6 +3219,9 @@ export const Actions = {
       // works a recorded assignment under their own verified
       // identity (periodic check). Ignored for human posts.
       replyToMessageId: z.number().int().positive().optional(),
+      // Author device IANA time zone, so partner replies can match
+      // greetings to the local time of day.
+      timeZone: z.string().max(64).optional(),
     }),
     response: z.object({
       id: z.number(),
@@ -3208,6 +3296,7 @@ export const Actions = {
           byMuse: me.byMuse,
           bySource: me.source,
           byDelegate: me.delegate,
+          authorTimeZone: validTimeZone(args.timeZone),
         })
         .returning();
       if (!inserted) {
@@ -3246,6 +3335,7 @@ export const Actions = {
         body: inserted.body,
         authorKey: inserted.authorKey,
         authorLabel: inserted.authorLabel,
+        authorTimeZone: inserted.authorTimeZone,
       });
       return { id: inserted.id, notified, reacting };
     },
@@ -4566,7 +4656,14 @@ export const Actions = {
       let accepted = false;
       try {
         const spawned = await ctx.agent.spawnTask(
-          singleReactionTask(profiles, profile, message, token, row.casual),
+          singleReactionTask(
+            profiles,
+            profile,
+            message,
+            token,
+            row.casual,
+            await partnerReplyContext(ctx, message.authorTimeZone),
+          ),
           { dedupeKey: `message-board-reaction-resend-${row.id}-${now.getTime()}` },
         );
         accepted = spawned.ok;
@@ -4691,6 +4788,10 @@ export const Actions = {
       priorityMessageIds: z.array(z.number()),
       messages: z.array(partnerCheckMessageSchema),
       casualSnippets: z.array(partnerCheckMessageSchema),
+      // Reply-style guidance (time-matched greetings, no repeated
+      // stock greeting, occasional self-talk), in full mode only so
+      // summary checks stay cheap.
+      replyGuidance: z.string(),
     }),
     async handler(ctx, args) {
       const me = await requirePartnerCheckIdentity(ctx);
@@ -4720,6 +4821,7 @@ export const Actions = {
         priorityMessageIds: [] as number[],
         messages: [] as z.infer<typeof partnerCheckMessageSchema>[],
         casualSnippets: [] as z.infer<typeof partnerCheckMessageSchema>[],
+        replyGuidance: "",
       };
       // Speaking switched off means the schedule should stop:
       // report that plainly instead of handing over posts the
@@ -4844,6 +4946,7 @@ export const Actions = {
         priorityMessageIds: selection.priority.map((message) => message.id),
         messages: full ? selection.priority : [],
         casualSnippets: full ? selection.casualSnippets : [],
+        replyGuidance: full ? partnerReplyGuidance() : "",
       };
     },
   }),

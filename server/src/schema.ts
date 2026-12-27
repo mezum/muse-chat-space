@@ -56,6 +56,10 @@ export const messages = sqliteTable(
     byMuse: text("by_muse"),
     bySource: text("by_source"),
     byDelegate: text("by_delegate"),
+    // IANA time zone of the author's device, when the client sent
+    // one. Partner replies use it to match greetings to the local
+    // time of day instead of repeating a morning greeting at noon.
+    authorTimeZone: text("author_time_zone"),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .$defaultFn(() => new Date()),
