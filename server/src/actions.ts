@@ -4788,6 +4788,38 @@ export const Actions = {
             ),
           );
       }
+      // Acknowledging also marks each acknowledged post as seen by
+      // this partner, so the board's per-post 「見たよ」 matches the
+      // periodic-check cursor instead of lagging behind it. The
+      // partner's own posts are skipped.
+      if (target > state.cursorMessageId) {
+        const partnerKey = `${me.accountKey}:agent`;
+        const profile = await loadProfile(ctx, me.accountKey);
+        const rows = await db
+          .select({ id: schema.messages.id })
+          .from(schema.messages)
+          .where(
+            and(
+              gt(schema.messages.id, state.cursorMessageId),
+              lte(schema.messages.id, target),
+              ne(schema.messages.authorKey, partnerKey),
+            ),
+          )
+          .orderBy(asc(schema.messages.id));
+        for (let i = 0; i < rows.length; i += 100) {
+          await db
+            .insert(schema.reactions)
+            .values(
+              rows.slice(i, i + 100).map((row) => ({
+                messageId: row.id,
+                reactorKey: partnerKey,
+                reactorLabel: profile?.partnerName ?? me.label,
+                kind: "seen" as const,
+              })),
+            )
+            .onConflictDoNothing();
+        }
+      }
       const updated = await loadPartnerCheckState(ctx, me.accountKey);
       return { cursorMessageId: updated.cursorMessageId };
     },
