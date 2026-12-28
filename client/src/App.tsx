@@ -129,8 +129,12 @@ function dayLabel(iso: string): string {
 // Dictionary labels for languages without spaces (Japanese, Chinese)
 // may carry "<wbr>" markers naming where a line may break, so a tile
 // label wraps between words instead of leaving one character behind.
+// A break opportunity is also added after punctuation marks.
 function BreakableLabel({ text }: { text: string }) {
-  const parts = text.split("<wbr>");
+  // Punctuation is a break opportunity too, right after the mark.
+  const parts = text
+    .split("<wbr>")
+    .flatMap((part) => part.split(/(?<=[、。・：；！？,.!?;:])/));
   return (
     <>
       {parts.map((part, i) => (
@@ -166,7 +170,7 @@ function SettingsTile({
       className="flex flex-col items-center gap-1.5 rounded-2xl bg-[var(--surface-alt)] px-2 py-4 text-center text-[var(--accent)] hover:ring-1 hover:ring-[var(--border)]"
     >
       {icon}
-      <span className="text-xs leading-tight font-black text-[var(--text)]">
+      <span className="text-xs leading-tight font-black break-keep text-[var(--text)]">
         <BreakableLabel text={label} />
       </span>
       {sub && (
