@@ -1598,6 +1598,9 @@ const MessageBubble = memo(function MessageBubble({
     const onPointerDown = (event: PointerEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return;
       if (menuButtonRef.current?.contains(event.target as Node)) return;
+      // The delete dialog handles its own outside tap; a tap on its
+      // buttons must not be read as an outside tap here.
+      if ((event.target as Element).closest?.('[role="alertdialog"]')) return;
       close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
