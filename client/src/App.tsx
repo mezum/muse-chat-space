@@ -773,10 +773,10 @@ export function App() {
       {/* Header and pinned strip stick to the top: on iOS the page
           itself can scroll (viewport chrome / keyboard resizing),
           which used to carry the header off-screen. The opaque
-          background keeps messages from showing through, and z-40
-          keeps it above the timeline and jump button but below the
-          settings/profile overlays. */}
-      <div className="sticky top-0 z-40 shrink-0 bg-[var(--bg)]">
+          background keeps messages from showing through, and z-50
+          keeps it (and the settings dialog inside it) above the
+          timeline, jump button, and composer. */}
+      <div className="sticky top-0 z-50 shrink-0 bg-[var(--bg)]">
       <header className="mx-auto w-full max-w-3xl px-4 pt-4 pb-2">
         {/* Title and the two icon-only controls share one row: the title
             keeps the flexible width (truncating rather than pushing the
@@ -819,7 +819,7 @@ export function App() {
                 <Settings size={18} aria-hidden />
               </button>
               {settingsMenuOpen && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--overlay-soft)] sm:items-center">
+                <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[var(--overlay-soft)] sm:items-center">
                   <div
                     ref={settingsMenuRef}
                     role="dialog"
