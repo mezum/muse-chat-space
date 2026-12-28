@@ -1577,7 +1577,10 @@ const MessageBubble = memo(function MessageBubble({
     if (!rect) return;
     const menuWidth = 176;
     const left = Math.min(Math.max(8, rect.left), window.innerWidth - menuWidth - 8);
-    if (window.innerHeight - rect.bottom < 200) {
+    // Flip upward when the menu would not fit below the button (the
+    // composer sits there), instead of letting it run off-screen.
+    const menuHeight = canEdit ? (note.sticker ? 150 : 190) : 110;
+    if (window.innerHeight - rect.bottom < menuHeight + 16) {
       setMenuPos({ left, bottom: window.innerHeight - rect.top + 4 });
     } else {
       setMenuPos({ left, top: rect.bottom + 4 });
@@ -1587,8 +1590,11 @@ const MessageBubble = memo(function MessageBubble({
   };
 
   useEffect(() => {
-    if (!menuOpen) return;
-    const close = () => setMenuOpen(false);
+    if (!menuOpen && !confirmDelete) return;
+    const close = () => {
+      setMenuOpen(false);
+      setConfirmDelete(false);
+    };
     const onPointerDown = (event: PointerEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return;
       if (menuButtonRef.current?.contains(event.target as Node)) return;
@@ -1607,7 +1613,7 @@ const MessageBubble = memo(function MessageBubble({
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
     };
-  }, [menuOpen]);
+  }, [menuOpen, confirmDelete]);
 
   const react = useMutation({
     mutationFn: (kind: "seen" | "heart") => api.toggleReaction({ id: note.id, kind }),
@@ -1868,7 +1874,7 @@ const MessageBubble = memo(function MessageBubble({
                 ref={menuRef}
                 role="menu"
                 aria-label={dict.board.messageActions}
-                className="fixed z-50 w-44 overflow-hidden rounded-xl bg-[var(--surface)] py-1 shadow-lg ring-1 ring-[var(--border)]"
+                className="fixed z-[60] max-h-[calc(100dvh-16px)] w-44 overflow-y-auto rounded-xl bg-[var(--surface)] py-1 shadow-lg ring-1 ring-[var(--border)]"
                 style={menuPos}
               >
                 <button
@@ -1882,7 +1888,11 @@ const MessageBubble = memo(function MessageBubble({
                   className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
                 >
                   <CheckCheck size={15} aria-hidden />
-                  {mine ? dict.board.markDoneUpToHere : dict.board.markSeenUpToHere}
+                  <span className="break-keep">
+                    <BreakableLabel
+                      text={mine ? dict.board.markDoneUpToHere : dict.board.markSeenUpToHere}
+                    />
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1920,48 +1930,63 @@ const MessageBubble = memo(function MessageBubble({
                         {dict.board.rewrite}
                       </button>
                     )}
-                    {confirmDelete ? (
-                      <>
-                        <p className="px-3 pt-2 pb-1 text-xs font-bold text-[var(--dim)]">
-                          {dict.board.deleteConfirm}
-                        </p>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={remove.isPending}
-                          onClick={() => {
-                            setMenuOpen(false);
-                            remove.mutate();
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-black text-[var(--danger)] hover:bg-[var(--surface-alt)] disabled:opacity-50"
-                        >
-                          <Trash2 size={15} aria-hidden />
-                          {dict.common.delete}
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => setConfirmDelete(false)}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
-                        >
-                          {dict.common.cancel}
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => setConfirmDelete(true)}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--danger)] hover:bg-[var(--surface-alt)]"
-                      >
-                        <Trash2 size={15} aria-hidden />
-                        {dict.common.delete}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setConfirmDelete(true);
+                      }}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-[var(--danger)] hover:bg-[var(--surface-alt)]"
+                    >
+                      <Trash2 size={15} aria-hidden />
+                      {dict.common.delete}
+                    </button>
                   </>
                 )}
               </div>
             )}
+          </div>
+        )}
+        {confirmDelete && (
+          <div
+            className="fixed inset-0 z-[70] flex items-end justify-center bg-[var(--overlay-soft)] sm:items-center"
+            onPointerDown={(event) => {
+              if (event.target === event.currentTarget) setConfirmDelete(false);
+            }}
+          >
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-label={dict.board.deleteConfirm}
+              className="w-full max-w-sm rounded-t-3xl bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg ring-1 ring-[var(--border)] sm:rounded-3xl sm:pb-4"
+            >
+              <p className="pb-3 text-sm font-bold text-[var(--text)]">
+                {dict.board.deleteConfirm}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="flex-1 rounded-2xl bg-[var(--surface-alt)] px-3 py-3 text-sm font-bold text-[var(--text)]"
+                >
+                  {dict.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    remove.mutate();
+                  }}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[var(--danger)] px-3 py-3 text-sm font-black text-[var(--on-danger)] disabled:opacity-50"
+                >
+                  <Trash2 size={15} aria-hidden />
+                  {dict.common.delete}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
