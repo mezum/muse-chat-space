@@ -64,6 +64,25 @@ export function avatarFormatSpec(): string {
   ].join("\n");
 }
 
+// The full working contract for a partner who picked a request up
+// from listMyAvatarRequests: image format plus how to upload and
+// finish. The text a person pastes into the partner's main chat
+// stays a plain, ordinary request; the technical details live
+// here, where the partner reads them when starting the work.
+export function avatarWorkSpec(): string {
+  return [
+    avatarFormatSpec(),
+    "",
+    "【進め方】",
+    "- 依頼の一覧（requests）の target と requestId をそのまま使う。生成前にボード上の名前（本人と相方）を確認し、普段の呼び名と違う場合は updateMyProfile で直してから作る（仮置きの名前のまま作らない）。",
+    "- uploadMyExpressionAvatar へ表情ごとに1回ずつ、合計8回呼び出す。引数の例:",
+    '{ "target": "partner", "expression": "smile", "requestId": 123, "dataBase64": { "$file": "<生成した画像ファイルのパス>" }, "mimeType": "image/png" }',
+    "- mimeType は実際のファイル形式に合わせる。同じ表情を再アップロードするとその表情だけ差し替わる。8枚そろった時点で新しいアイコンが一斉に反映され、応答の completed が true になる。missingExpressions で残りを確認できる。",
+    "- 途中で止まっても今のアイコンはそのまま残る。別人みたいな画像はアップロードせず、その表情を作り直す。",
+    "- 全部終わったら、伝言ボードへ addMessage で「アイコンを作り直したよ」のような完了報告を1回だけ投稿する。できない事情があれば、無理にアップロードせず依頼者へその旨を伝える。",
+  ].join("\n");
+}
+
 // Inference prompt for a newly appeared member: character concepts
 // the icon requests carry as a hint. Names are never invented here —
 // a made-up nickname or partner name looks settled while being wrong
@@ -165,16 +184,17 @@ export function avatarRequestPrompt(args: {
   requestedByLabel: string;
   request: AvatarRequestPromptItem;
 }): string {
+  const targetLabel =
+    args.request.target === "partner"
+      ? "あなたのアイコン"
+      : `私（${args.displayName}）のアイコン`;
+  const verb =
+    args.request.kind === "initialize" ? "作ってほしいな" : "作り直してほしいな";
   return [
-    `伝言ボード「${args.boardName}」のアイコン作成をお願いします。`,
-    "",
-    avatarAssignment({
-      displayName: args.displayName,
-      partnerName: args.partnerName,
-      requestedByLabel: args.requestedByLabel,
-      requests: [args.request],
-      auth: "verified",
-    }),
+    `${args.partnerName}、伝言ボード「${args.boardName}」の${targetLabel}を${verb}。`,
+    "表情は8種類で、いつもの姿や色使いはそのまま守って、表情だけ変えてね。",
+    ...(args.request.note ? [`あと、${args.request.note}`] : []),
+    "ボード側に依頼を登録してあるから、まず依頼の一覧を確認して、生成からボードへの反映までお願い。終わったらボードで一言教えてね。",
   ].join("\n");
 }
 
@@ -526,7 +546,7 @@ export const actionDescriptions = {
   uploadMyExpressionAvatar: "Uploads one icon image for one facial expression (normal ふつう, smile にっこり, excited わくわく, surprised びっくり, sleepy ねむい, troubled こまった, love だいすき, tired おつかれ), as base64 PNG/JPEG/WebP/GIF — pass dataBase64 as {\"$file\": \"<path>\"} to send a generated image file directly. Format: a separate square image per expression, 512x512px recommended (256 minimum), face-and-shoulders bust centred with a little margin, same character/outfit/colours/art style/plain pale background across all eight, no text or watermark; never upload an 8-panel sheet as one image. Without requestId it applies immediately to that one expression of the caller's own pair: the person can set their own and their partner's expressions, the partner Muse only its own. With requestId (fulfilling a requestAvatarFromPartner / listMyAvatarRequests assignment) the image stages against that request — this is also how the partner may upload the person's icon, when the person requested it — re-uploading an expression replaces the staged image, and when all eight expressions are in, the new set goes live at once and the response's completed is true (missingExpressions shows what is left). Uploading into another pair's icon is always refused, directly or staged against their pending request, whoever asks; the only operation on another pair's icon is forceResetAvatar back to the default. A partner working an assignment from a background task passes the taskToken from the task text.",
   deleteMyExpressionAvatar: "Removes one per-expression icon image, so that expression falls back to the base icon (built-in, sheet, single upload, or initial letter). The person can remove their own and their partner's; the partner Muse only its own.",
   requestAvatarFromPartner: "Asks a pair's partner Muse to create an icon — generate the eight expression images themselves and upload them one by one — instead of the server generating a sheet. target picks whose icon: the person (human) or the partner (partner). A person can request either icon from their own partner; requesting another pair's icon (passing their accountKey) is always refused — the only operation on another pair's icon is forceResetAvatar back to the default. A partner Muse requesting its own icon assigns itself: no relay is sent, and the response carries the format to follow. With delivery \"prompt\" (what the settings screen uses), nothing is dispatched or relayed: the response prompt is shown to the requester to paste into the partner's main chat, where the partner runs it under their verified identity with no taskToken. Without it, the request is dispatched automatically. Either way the response carries prompt and format, uploads stage against the returned request id and go live together when all eight expressions arrive, and making a new request for the same target supersedes the pending one. dispatched says whether an automatic delivery task was accepted; the request stays pending and discoverable via listMyAvatarRequests either way.",
-  listMyAvatarRequests: "Lists the pending icon requests for the caller's pair — the assignments asking the partner Muse to generate and upload an icon set — with each request's target, note, and which expressions are still missing, plus the image format specification to follow. A partner Muse checks this to find work delegated to it (initial setup creates these automatically) and fulfils each with eight uploadMyExpressionAvatar calls carrying the requestId. Call it once when starting an icon set: that acknowledgement is what switches the board's status line from waiting-to-start to generating. A partner working an assignment from a background task passes the taskToken from the task text.",
+  listMyAvatarRequests: "Lists the pending icon requests for the caller's pair — the assignments asking the partner Muse to generate and upload an icon set — with each request's target, note, and which expressions are still missing, plus the full working specification to follow (image format, upload procedure, and completion report) — read and follow it before generating. A partner Muse checks this to find work delegated to it (initial setup creates these automatically) and fulfils each with eight uploadMyExpressionAvatar calls carrying the requestId. Call it once when starting an icon set: that acknowledgement is what switches the board's status line from waiting-to-start to generating. A partner working an assignment from a background task passes the taskToken from the task text.",
   cancelAvatarRequest: "Cancels a pending icon request, so staged uploads against it no longer count and the partner's permission to upload that icon ends. The person can cancel requests for their own pair; the board owner can also cancel a request asking another pair's partner to redo that partner's own icon; a partner Muse can cancel a request for its own icon.",
   regenerateMyAvatar: "Requests a fresh icon set for the caller or their partner (target) from the pair's partner Muse, who generates the eight expression images and uploads them one by one; the server no longer generates avatar sheets itself. Same as requestAvatarFromPartner for the caller's own pair — a person can request either icon, the partner Muse only its own (assigning itself, with the format in the response). The current icon stays until all eight new expressions arrive.",
   resendReaction: "Re-sends an owner-partner reaction assignment: a failed (undelivered) one, resetting its delivery attempts, or a pending dispatched one the poster or owner wants to force-resend now instead of waiting out the backoff. Other partners are never dispatched or relayed to; their assignments wait for their periodic check. Acknowledged/completed assignments cannot be resent. Only the poster of the original message or the board owner can resend.",

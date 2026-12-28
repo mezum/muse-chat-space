@@ -34,6 +34,7 @@ import {
   actionDescriptions,
   avatarFormatSpec,
   avatarRequestPrompt,
+  avatarWorkSpec,
   avatarRequestTask,
   boardUpdateTask,
   messageDispatchTask,
@@ -4440,7 +4441,7 @@ export const Actions = {
       }
       return {
         requests: await Promise.all(pending.map((row) => publicAvatarRequest(ctx, row))),
-        format: avatarFormatSpec(),
+        format: avatarWorkSpec(),
       };
     },
   }),
