@@ -85,7 +85,7 @@ export const msDict: Dict = {
     menuPartnerSpeech: "Tetapkan suara pasangan",
     menuMembers: "Lihat ahli",
     menuLanguage: "Tukar bahasa",
-    menuUpdate: "Kemas kini papan",
+    menuUpdate: "Kemas kini program",
     partnerSpeech: "Kebenaran rakan bercakap",
     memberList: "Senarai ahli",
     language: "Bahasa",

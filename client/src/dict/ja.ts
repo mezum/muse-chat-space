@@ -90,7 +90,7 @@ export const jaDict = {
     menuPartnerSpeech: "相方の<wbr>発言を<wbr>決める",
     menuMembers: "メンバーを<wbr>見る",
     menuLanguage: "言語を<wbr>変える",
-    menuUpdate: "ボードを<wbr>更新する",
+    menuUpdate: "プログラムを<wbr>更新する",
     partnerSpeech: "相方の発言権限",
     memberList: "メンバーリスト",
     language: "言語",

@@ -97,7 +97,7 @@ export const enDict: Dict = {
     menuPartnerSpeech: "Set partner speech",
     menuMembers: "See members",
     menuLanguage: "Change language",
-    menuUpdate: "Update board",
+    menuUpdate: "Update program",
     partnerSpeech: "Partner speaking permission",
     memberList: "Members",
     language: "Language",

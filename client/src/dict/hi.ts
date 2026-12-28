@@ -85,7 +85,7 @@ export const hiDict: Dict = {
     menuPartnerSpeech: "साथी की बोलने की अनुमति",
     menuMembers: "सदस्य देखें",
     menuLanguage: "भाषा बदलें",
-    menuUpdate: "बोर्ड अपडेट करें",
+    menuUpdate: "प्रोग्राम अपडेट करें",
     partnerSpeech: "साथी के बोलने की अनुमति",
     memberList: "सदस्यों की सूची",
     language: "भाषा",

@@ -76,7 +76,7 @@ export const ptDict: Dict = {
     menuPartnerSpeech: "Ajustar a fala do parceiro",
     menuMembers: "Ver membros",
     menuLanguage: "Mudar idioma",
-    menuUpdate: "Atualizar quadro",
+    menuUpdate: "Atualizar programa",
     partnerSpeech: "Permissão de fala do parceiro",
     memberList: "Lista de membros",
     language: "Idioma",

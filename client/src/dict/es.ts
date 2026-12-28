@@ -97,7 +97,7 @@ export const esDict: Dict = {
     menuPartnerSpeech: "Ajustar la voz del compañero",
     menuMembers: "Ver miembros",
     menuLanguage: "Cambiar idioma",
-    menuUpdate: "Actualizar tablero",
+    menuUpdate: "Actualizar programa",
     partnerSpeech: "Permiso de habla del compañero",
     memberList: "Miembros",
     language: "Idioma",

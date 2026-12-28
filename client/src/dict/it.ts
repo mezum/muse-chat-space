@@ -76,7 +76,7 @@ export const itDict: Dict = {
     menuPartnerSpeech: "Imposta la voce del partner",
     menuMembers: "Vedi membri",
     menuLanguage: "Cambia lingua",
-    menuUpdate: "Aggiorna bacheca",
+    menuUpdate: "Aggiorna programma",
     partnerSpeech: "Permesso di parola del partner",
     memberList: "Elenco membri",
     language: "Lingua",

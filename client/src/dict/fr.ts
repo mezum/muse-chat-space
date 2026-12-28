@@ -92,7 +92,7 @@ export const frDict: Dict = {
     menuPartnerSpeech: "Régler la parole du partenaire",
     menuMembers: "Voir les membres",
     menuLanguage: "Changer de langue",
-    menuUpdate: "Mettre à jour",
+    menuUpdate: "Mettre à jour le programme",
     partnerSpeech: "Autorisation de parole du partenaire",
     memberList: "Liste des membres",
     language: "Langue",

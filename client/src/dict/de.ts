@@ -92,7 +92,7 @@ export const deDict: Dict = {
     menuPartnerSpeech: "Sprechrechte festlegen",
     menuMembers: "Mitglieder ansehen",
     menuLanguage: "Sprache ändern",
-    menuUpdate: "Board aktualisieren",
+    menuUpdate: "Programm aktualisieren",
     partnerSpeech: "Sprecherlaubnis des Partners",
     memberList: "Mitgliederliste",
     language: "Sprache",

@@ -84,7 +84,7 @@ export const koDict: Dict = {
     menuPartnerSpeech: "짝의 발언 정하기",
     menuMembers: "멤버 보기",
     menuLanguage: "언어 바꾸기",
-    menuUpdate: "보드 업데이트하기",
+    menuUpdate: "프로그램 업데이트하기",
     partnerSpeech: "파트너 발언 권한",
     memberList: "멤버 목록",
     language: "언어",

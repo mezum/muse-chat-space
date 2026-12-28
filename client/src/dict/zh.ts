@@ -84,7 +84,7 @@ export const zhDict: Dict = {
     menuPartnerSpeech: "设置<wbr>伙伴发言",
     menuMembers: "查看<wbr>成员",
     menuLanguage: "更换<wbr>语言",
-    menuUpdate: "更新<wbr>留言板",
+    menuUpdate: "更新<wbr>程序",
     partnerSpeech: "伙伴发言权限",
     memberList: "成员列表",
     language: "语言",
