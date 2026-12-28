@@ -125,6 +125,24 @@ function dayLabel(iso: string): string {
 }
 
 
+
+// Dictionary labels for languages without spaces (Japanese, Chinese)
+// may carry "<wbr>" markers naming where a line may break, so a tile
+// label wraps between words instead of leaving one character behind.
+function BreakableLabel({ text }: { text: string }) {
+  const parts = text.split("<wbr>");
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </span>
+      ))}
+    </>
+  );
+}
+
 // One tile in the settings dialog: a language-neutral action icon with
 // its verb label under it, three tiles per row.
 function SettingsTile({
@@ -148,7 +166,9 @@ function SettingsTile({
       className="flex flex-col items-center gap-1.5 rounded-2xl bg-[var(--surface-alt)] px-2 py-4 text-center text-[var(--accent)] hover:ring-1 hover:ring-[var(--border)]"
     >
       {icon}
-      <span className="text-xs leading-tight font-black text-[var(--text)]">{label}</span>
+      <span className="text-xs leading-tight font-black text-[var(--text)]">
+        <BreakableLabel text={label} />
+      </span>
       {sub && (
         <span className="text-[11px] leading-tight font-bold text-[var(--dim)]">{sub}</span>
       )}
@@ -897,7 +917,7 @@ export function App() {
                             }}
                             className="flex-1 rounded-2xl bg-[var(--wall-text)] px-3 py-3 text-sm font-black text-[var(--bg)] disabled:opacity-50"
                           >
-                            {dict.board.menuUpdate}
+                            <BreakableLabel text={dict.board.menuUpdate} />
                           </button>
                         </div>
                       </div>
