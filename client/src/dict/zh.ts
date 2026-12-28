@@ -132,8 +132,6 @@ export const zhDict: Dict = {
       `${partner}正在生成${target}的头像：${done}/${total}（请求后${minutes}分钟）`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `已请${partner}生成${target}的头像，等待开始（请求后${minutes}分钟）`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `生成${target}头像的请求尚未送达${partner}（请求后${minutes}分钟）`,
     stickerPostedWithCategories: (categories: string) =>
       `已贴上贴纸。分类：${categories}`,
     stickerPostedOther:

@@ -140,8 +140,6 @@ export const deDict: Dict = {
       `${partner} erstellt das Symbol von ${target}: ${done}/${total} (${minutes} Min. seit der Anfrage)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} hat die Symbolanfrage für ${target} — wartet auf den Start (${minutes} Min.)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `Die Symbolanfrage für ${target} hat ${partner} noch nicht erreicht (${minutes} Min.)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker angeklebt. Kategorien: ${categories}`,
     stickerPostedOther:

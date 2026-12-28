@@ -145,8 +145,6 @@ export const enDict: Dict = {
       `${partner} is generating ${target}'s icon: ${done}/${total} (${minutes} min since the request)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} has the request to generate ${target}'s icon — waiting to start (${minutes} min)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `The icon request for ${target} has not reached ${partner} yet (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker posted. Categories: ${categories}`,
     stickerPostedOther:

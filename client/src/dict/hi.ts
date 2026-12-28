@@ -133,8 +133,6 @@ export const hiDict: Dict = {
       `${partner} ${target} का आइकन बना रहे हैं: ${done}/${total} (अनुरोध के ${minutes} मिनट बाद)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} को ${target} के आइकन का अनुरोध मिला है; शुरू होने की प्रतीक्षा (${minutes} मिनट)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `${target} के आइकन का अनुरोध अभी ${partner} तक नहीं पहुँचा (${minutes} मिनट)`,
     stickerPostedWithCategories: (categories: string) =>
       `स्टिकर लगा दिया गया है। श्रेणी: ${categories}`,
     stickerPostedOther:

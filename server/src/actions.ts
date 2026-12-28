@@ -35,7 +35,6 @@ import {
   avatarFormatSpec,
   avatarRequestPrompt,
   avatarWorkSpec,
-  avatarRequestTask,
   boardUpdateTask,
   messageDispatchTask,
   messageTriagePrompt,
@@ -213,7 +212,7 @@ interface Identity extends Caller {
   needsSetup: boolean;
   // Set when identity came from an assignment task token rather than
   // a verified viewer; limits which actions the caller may use.
-  taskScope: "avatar" | "reaction" | null;
+  taskScope: "reaction" | null;
   // The reaction assignment this identity came from, when token-based:
   // which message it answers, the chain origin, and its depth.
   reactionActivity: {
@@ -414,11 +413,10 @@ async function ensureProfile(
     // Fallback names stay; the icon requests below carry no concept.
   }
 
-  // Delegate both icons to this pair's partner Muse. They know (or
-  // decide) what the two of them look like; the server no longer draws
-  // expression sheets blind. If the partner is the one who just
-  // appeared, the pending requests in their profile are the assignment,
-  // so no relay task is needed.
+  // Record icon requests for both targets. They know (or decide)
+  // what the two of them look like; the server no longer draws
+  // expression sheets blind, and nothing is dispatched or relayed:
+  // the request text in profile editing is how the partner is asked.
   profile = (await loadProfile(ctx, profile.accountKey)) ?? profile;
   try {
     const requestedByKey = me.isAgent ? `${profile.accountKey}:agent` : profile.accountKey;
@@ -438,9 +436,9 @@ async function ensureProfile(
         );
       }
     }
-    if (requests.length > 0 && !me.isAgent) {
-      await dispatchAvatarRequests(ctx, profile, requests, requestedByLabel);
-    }
+    // Nothing is dispatched automatically: the person hands the
+    // request text from profile editing to their partner's main
+    // chat (or the partner finds the pending requests themselves).
   } catch {
     // The profile still works with initial-letter icons; settings can
     // re-request the icons from the partner at any time.
@@ -454,7 +452,7 @@ async function ensureProfile(
   return { profile, created: true };
 }
 
-type TaskScope = "avatar" | "reaction";
+type TaskScope = "reaction";
 
 function newTaskToken(): string {
   return `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
@@ -470,27 +468,10 @@ async function hashTaskToken(token: string): Promise<string> {
     .join("");
 }
 
-// Issue (or rotate) the token for one icon request and return the
-// plain token for the task text. The previous hash stays valid so a
-// re-dispatch never strands a task already running with it.
-async function issueAvatarTaskToken(ctx: Ctx, request: AvatarRequestRow): Promise<string> {
-  const token = newTaskToken();
-  const db = ctx.db<typeof schema>();
-  await db
-    .update(schema.avatarRequests)
-    .set({
-      prevTaskTokenHash: request.taskTokenHash,
-      taskTokenHash: await hashTaskToken(token),
-    })
-    .where(eq(schema.avatarRequests.id, request.id));
-  return token;
-}
-
-// Resolve a task token to the pair whose partner it speaks for, or
-// null. Avatar tokens live while the request is pending and for two
-// hours after completion (the completion report); reaction tokens
-// while the typing row exists and for half an hour after it expires
-// (a slow reaction still lands).
+// Resolve a reaction task token to the pair whose partner it
+// speaks for, or null. Reaction tokens live while the typing row
+// exists and for half an hour after it expires (a slow reaction
+// still lands).
 async function taskTokenCaller(
   ctx: Ctx,
   token: string,
@@ -501,15 +482,6 @@ async function taskTokenCaller(
 } | null> {
   const hash = await hashTaskToken(token);
   const db = ctx.db<typeof schema>();
-  const [avatarRequest] = await db
-    .select()
-    .from(schema.avatarRequests)
-    .where(
-      or(
-        eq(schema.avatarRequests.taskTokenHash, hash),
-        eq(schema.avatarRequests.prevTaskTokenHash, hash),
-      ),
-    );
   const now = Date.now();
   const makeCaller = (accountKey: string): Caller => ({
     accountKey,
@@ -523,14 +495,6 @@ async function taskTokenCaller(
     onBehalfOf: false,
     direct: true,
   });
-  if (
-    avatarRequest &&
-    (avatarRequest.status === "pending" ||
-      (avatarRequest.completedAt !== null &&
-        now - avatarRequest.completedAt.getTime() < 2 * 60 * 60 * 1000))
-  ) {
-    return { caller: makeCaller(avatarRequest.accountKey), scope: "avatar", reactionActivity: null };
-  }
   const [activity] = await db
     .select()
     .from(schema.partnerActivities)
@@ -640,14 +604,10 @@ async function requireWrite(
 
 // Profile settings are changed by the person or their partner themselves,
 // never by the owner's Muse acting for them or by a schedule.
-async function requireProfileManager(
-  ctx: Ctx,
-  taskToken?: string,
-): Promise<Identity> {
-  const me = await resolveIdentity(ctx, { createProfile: true, taskToken });
-  // Only an icon assignment may manage the profile (fix names, upload
-  // expressions); a reaction token never can.
-  if (me.taskScope && me.taskScope !== "avatar") {
+async function requireProfileManager(ctx: Ctx): Promise<Identity> {
+  const me = await resolveIdentity(ctx, { createProfile: true });
+  // A reaction token never manages the profile.
+  if (me.taskScope) {
     throw messageError("error.profile_manager_only");
   }
   if (!me.canManageProfile || !me.profile) {
@@ -1056,7 +1016,6 @@ async function insertAvatarRequest(
     note: string | null;
     requestedByKey: string;
     requestedByLabel: string;
-    deliveryMode?: "dispatch" | "prompt";
   },
 ): Promise<AvatarRequestRow> {
   const db = ctx.db<typeof schema>();
@@ -1087,169 +1046,12 @@ async function insertAvatarRequest(
       note: args.note,
       requestedByKey: args.requestedByKey,
       requestedByLabel: args.requestedByLabel,
-      deliveryMode: args.deliveryMode ?? "dispatch",
+      deliveryMode: "prompt",
     })
     .returning();
   if (!inserted) throw messageError("error.avatar_request_create_failed");
   ctx.invalidateQueries();
   return inserted;
-}
-
-// Hand the assignment to the pair's partner. The background task runs as
-// the owner's partner: for the owner's own pair that is the assignee
-// herself; for another pair she relays the request, unchanged, to that
-// pair's partner (the same route important-message notices take). The
-// request row stays pending either way, so the partner can also find it
-// with listMyAvatarRequests if the relay never arrives.
-async function dispatchAvatarRequests(
-  ctx: Ctx,
-  profile: ProfileData,
-  requests: AvatarRequestRow[],
-  requestedByLabel: string,
-  // Re-dispatches of a stalled request pass their claim time so the
-  // task dedupe key differs from the first attempt's; without it a
-  // retry would be swallowed as a duplicate of the lost original.
-  attemptKey?: string,
-): Promise<boolean> {
-  const ownerProfile = await loadProfile(ctx, "owner");
-  const ownerPartnerName = ownerProfile?.partnerName ?? serverDict.fallbackPartnerLabel;
-  // Fresh token per dispatch; the previous one stays valid for a
-  // task that is already running.
-  const taskTokens = new Map<number, string>();
-  for (const request of requests) {
-    taskTokens.set(request.id, await issueAvatarTaskToken(ctx, request));
-  }
-  const task = avatarRequestTask({
-    isOwnerPair: profile.accountKey === "owner",
-    ownerPartnerName,
-    displayName: profile.displayName,
-    partnerName: profile.partnerName,
-    requestedByLabel,
-    requests: requests.map((request) => ({
-      targetName: request.target === "human" ? profile.displayName : profile.partnerName,
-      target: request.target,
-      requestId: request.id,
-      kind: request.kind,
-      concept:
-        request.target === "human" ? profile.avatarConcept : profile.partnerAvatarConcept,
-      note: request.note,
-      taskToken: taskTokens.get(request.id) ?? "",
-    })),
-  });
-  try {
-    const result = await ctx.agent.spawnTask(task, {
-      dedupeKey: `message-board-avatar-request-${requests.map((r) => r.id).join("-")}${attemptKey ? `-${attemptKey}` : ""}`,
-    });
-    if (result.ok) {
-      // Record delivery so the status line can tell "waiting for the
-      // partner to start" apart from "never reached them".
-      const db = ctx.db<typeof schema>();
-      await db
-        .update(schema.avatarRequests)
-        // updatedAt is the progress clock for stall detection, so a
-        // (re-)dispatch must not reset it.
-        .set({ dispatchedAt: new Date() })
-        .where(
-          inArray(
-            schema.avatarRequests.id,
-            requests.map((r) => r.id),
-          ),
-        );
-    }
-    return result.ok;
-  } catch {
-    return false;
-  }
-}
-
-// Stall watchdog for icon requests. The first dispatch can be lost
-// (relay never arrives, partner never starts) and then the request
-// sits at 依頼済み forever, because nothing re-sends it. Board reads
-// poll while a request is pending, so listBoard runs this check:
-// a request the partner has not acknowledged 1.5 minutes after the
-// last dispatch, or one with no upload progress for 30 minutes, is
-// claimed by stamping dispatchedAt (conditional, so concurrent polls
-// cannot double-send) and dispatched again with a fresh dedupe key.
-// The claim stamp doubles as the cooldown: the next retry is at
-// least another interval away.
-const AVATAR_UNACKED_STALL_MS = 90 * 1000;
-const AVATAR_NO_PROGRESS_STALL_MS = 30 * 60 * 1000;
-
-async function redispatchStalledAvatarRequests(
-  ctx: Ctx,
-  profiles: ProfileData[],
-): Promise<void> {
-  try {
-    const db = ctx.db<typeof schema>();
-    const pending = await db
-      .select()
-      .from(schema.avatarRequests)
-      .where(
-        and(
-          eq(schema.avatarRequests.status, "pending"),
-          // Prompt-mode requests are handed to the partner by the
-          // requester pasting the prompt into the main chat; the
-          // watchdog must never dispatch or relay them later.
-          eq(schema.avatarRequests.deliveryMode, "dispatch"),
-        ),
-      );
-    if (pending.length === 0) return;
-    const now = Date.now();
-    const stalled = pending.filter((r) => {
-      const lastDispatch = (r.dispatchedAt ?? r.createdAt).getTime();
-      if (!r.acknowledgedAt) return now - lastDispatch >= AVATAR_UNACKED_STALL_MS;
-      return (
-        now - r.updatedAt.getTime() >= AVATAR_NO_PROGRESS_STALL_MS &&
-        now - lastDispatch >= AVATAR_NO_PROGRESS_STALL_MS
-      );
-    });
-    if (stalled.length === 0) return;
-    const byAccount = new Map<string, AvatarRequestRow[]>();
-    for (const r of stalled) {
-      const list = byAccount.get(r.accountKey) ?? [];
-      list.push(r);
-      byAccount.set(r.accountKey, list);
-    }
-    for (const [accountKey, requests] of byAccount) {
-      const profile = profiles.find((p) => p.accountKey === accountKey);
-      if (!profile) continue;
-      // Claim: only rows whose dispatchedAt is still the stale value
-      // (or null) move to now; a concurrent poll that already claimed
-      // them leaves nothing for this one.
-      const claimedAt = new Date(now);
-      const claimed = await db
-        .update(schema.avatarRequests)
-        .set({ dispatchedAt: claimedAt })
-        .where(
-          and(
-            inArray(
-              schema.avatarRequests.id,
-              requests.map((r) => r.id),
-            ),
-            eq(schema.avatarRequests.status, "pending"),
-            or(
-              isNull(schema.avatarRequests.dispatchedAt),
-              lt(
-                schema.avatarRequests.dispatchedAt,
-                new Date(now - AVATAR_UNACKED_STALL_MS),
-              ),
-            ),
-          ),
-        )
-        .returning();
-      if (claimed.length === 0) continue;
-      await dispatchAvatarRequests(
-        ctx,
-        profile,
-        claimed,
-        profile.displayName,
-        String(Math.floor(now / 60_000)),
-      );
-    }
-  } catch {
-    // A failed watchdog pass must never fail the board read; the next
-    // poll retries.
-  }
 }
 
 // After an icon change, settle the initial-setup state: ready once both
@@ -2631,13 +2433,11 @@ async function requestAvatarFor(
     accountKey?: string;
     target: AvatarTarget;
     note: string | null;
-    delivery?: "dispatch" | "prompt";
     boardName?: string;
   },
 ): Promise<{
   profile: ProfileData;
   request: AvatarRequestRow;
-  dispatched: boolean;
   prompt: string;
 }> {
   if (!me.profile || !me.accountKey) throw messageError("error.profile_not_found");
@@ -2668,32 +2468,17 @@ async function requestAvatarFor(
     note: args.note,
     requestedByKey: me.key,
     requestedByLabel: me.label,
-    deliveryMode: args.delivery ?? "dispatch",
   });
   const prompt = avatarRequestPrompt({
     boardName: args.boardName?.trim() || serverDict.fallbackBoardName,
     displayName: profile.displayName,
     partnerName: profile.partnerName,
     requestedByLabel: me.label,
-    request: {
-      targetName: args.target === "human" ? profile.displayName : profile.partnerName,
-      target: args.target,
-      requestId: request.id,
-      kind: request.kind,
-      concept:
-        args.target === "human" ? profile.avatarConcept : profile.partnerAvatarConcept,
-      note: request.note,
-    },
+    request: { target: args.target, kind: request.kind, note: request.note },
   });
-  let dispatched = false;
-  if (args.delivery === "prompt" && !me.isAgent) {
-    // Shown to the requester in a modal to paste into the partner's
-    // main chat. Nothing is dispatched or relayed, and the watchdog
-    // leaves prompt-mode requests alone.
-  } else if (me.isAgent) {
+  if (me.isAgent) {
     // Self-assignment: the partner is right here, so the request is
-    // delivered and acknowledged at once (the format is in the
-    // response); dispatched stays false, as no relay was sent.
+    // acknowledged at once (the format is in the response).
     const db = ctx.db<typeof schema>();
     const now = new Date();
     await db
@@ -2701,10 +2486,10 @@ async function requestAvatarFor(
       .set({ dispatchedAt: now, acknowledgedAt: now, updatedAt: now })
       .where(eq(schema.avatarRequests.id, request.id));
     ctx.invalidateQueries();
-  } else {
-    dispatched = await dispatchAvatarRequests(ctx, profile, [request], me.label);
   }
-  return { profile, request, dispatched, prompt };
+  // For a person, nothing is dispatched or relayed: the returned
+  // request text is pasted into the partner's main chat.
+  return { profile, request, prompt };
 }
 
 // --- Partner periodic check ----------------------------------------------
@@ -2985,10 +2770,7 @@ export const Actions = {
         };
       }
       const profiles = await loadProfiles(ctx);
-      // Re-send icon assignments that stalled at 依頼済み (see the
-      // watchdog above); polling while pending drives the retries.
       if (args.beforeId === undefined) {
-        await redispatchStalledAvatarRequests(ctx, profiles);
         await redispatchStalledReactions(ctx, profiles);
       }
       // Include my provisional profile in the member list until the real
@@ -3233,7 +3015,7 @@ export const Actions = {
     async handler(ctx, args) {
       const me = await attachVerifiedAssignment(
         ctx,
-        await requireWrite(ctx, args.taskToken, ["avatar", "reaction"]),
+        await requireWrite(ctx, args.taskToken, ["reaction"]),
         args.replyToMessageId,
       );
       const db = ctx.db<typeof schema>();
@@ -4025,11 +3807,10 @@ export const Actions = {
       partnerCheckFrequency: z
         .enum(["none", "every_30m", "every_1h", "every_2h", "every_3h", "every_6h", "thrice_daily", "daily"])
         .optional(),
-      taskToken: taskTokenSchema,
     }),
     response: z.object({ profile: profileSchema }),
     async handler(ctx, args) {
-      const me = await requireProfileManager(ctx, args.taskToken);
+      const me = await requireProfileManager(ctx);
       const profile = me.profile;
       if (!profile) throw messageError("error.profile_not_found");
       if (
@@ -4178,7 +3959,6 @@ export const Actions = {
       mimeType: stickerMimeSchema,
       width: z.number().int().positive().max(10000).optional(),
       height: z.number().int().positive().max(10000).optional(),
-      taskToken: taskTokenSchema,
     }),
     response: z.object({
       profile: profileSchema,
@@ -4186,7 +3966,7 @@ export const Actions = {
       completed: z.boolean(),
     }),
     async handler(ctx, args) {
-      const me = await requireProfileManager(ctx, args.taskToken);
+      const me = await requireProfileManager(ctx);
       if (!me.profile || !me.accountKey) throw messageError("error.profile_not_found");
       const db = ctx.db<typeof schema>();
       // Whose icon this is. Only the caller's own pair: uploading
@@ -4376,32 +4156,25 @@ export const Actions = {
         .trim()
         .max(500, encodeMessage("validation.note_too_long", { limit: 500 }))
         .optional(),
-      // "prompt": create the request and return a prompt for the
-      // requester to paste into the partner's main chat; nothing is
-      // dispatched or relayed. Default keeps the automatic dispatch.
-      delivery: z.enum(["dispatch", "prompt"]).optional(),
       boardName: z.string().trim().max(100).optional(),
     }),
     response: z.object({
       profile: profileSchema,
       request: avatarRequestSchema,
-      dispatched: z.boolean(),
       format: z.string(),
       prompt: z.string(),
     }),
     async handler(ctx, args) {
       const me = await requireProfileManager(ctx);
-      const { profile, request, dispatched, prompt } = await requestAvatarFor(ctx, me, {
+      const { profile, request, prompt } = await requestAvatarFor(ctx, me, {
         accountKey: args.accountKey,
         target: args.target,
         note: args.note?.trim() ? args.note.trim() : null,
-        delivery: args.delivery,
         boardName: args.boardName,
       });
       return {
         profile: await publicProfile(ctx, profile),
         request: await publicAvatarRequest(ctx, request),
-        dispatched,
         format: avatarFormatSpec(),
         prompt,
       };
@@ -4410,13 +4183,13 @@ export const Actions = {
 
   listMyAvatarRequests: defineAction({
     description: actionDescriptions.listMyAvatarRequests,
-    request: z.object({ taskToken: taskTokenSchema }),
+    request: z.object({}),
     response: z.object({
       requests: z.array(avatarRequestSchema),
       format: z.string(),
     }),
-    async handler(ctx, args) {
-      const me = await requireProfileManager(ctx, args.taskToken);
+    async handler(ctx) {
+      const me = await requireProfileManager(ctx);
       if (!me.accountKey) throw messageError("error.profile_not_found");
       const pending = await loadPendingAvatarRequests(ctx, me.accountKey);
       if (me.isAgent && pending.length > 0) {
@@ -4489,31 +4262,24 @@ export const Actions = {
         .trim()
         .max(500, encodeMessage("validation.note_too_long", { limit: 500 }))
         .optional(),
-      // "prompt": create the request and return a prompt for the
-      // requester to paste into the partner's main chat; nothing is
-      // dispatched or relayed. Default keeps the automatic dispatch.
-      delivery: z.enum(["dispatch", "prompt"]).optional(),
       boardName: z.string().trim().max(100).optional(),
     }),
     response: z.object({
       profile: profileSchema,
       request: avatarRequestSchema,
-      dispatched: z.boolean(),
       format: z.string(),
       prompt: z.string(),
     }),
     async handler(ctx, args) {
       const me = await requireProfileManager(ctx);
-      const { profile, request, dispatched, prompt } = await requestAvatarFor(ctx, me, {
+      const { profile, request, prompt } = await requestAvatarFor(ctx, me, {
         target: args.target,
         note: args.note?.trim() ? args.note.trim() : null,
-        delivery: args.delivery,
         boardName: args.boardName,
       });
       return {
         profile: await publicProfile(ctx, profile),
         request: await publicAvatarRequest(ctx, request),
-        dispatched,
         format: avatarFormatSpec(),
         prompt,
       };

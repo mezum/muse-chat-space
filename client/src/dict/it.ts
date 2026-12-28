@@ -124,8 +124,6 @@ export const itDict: Dict = {
       `${partner} sta generando l'icona di ${target}: ${done}/${total} (${minutes} min dalla richiesta)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} ha ricevuto la richiesta per l'icona di ${target}; in attesa di iniziare (${minutes} min)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `La richiesta per l'icona di ${target} non ha ancora raggiunto ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker pubblicato. Categorie: ${categories}`,
     stickerPostedOther:

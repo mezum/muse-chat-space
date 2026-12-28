@@ -124,8 +124,6 @@ export const ptDict: Dict = {
       `${partner} está gerando o ícone de ${target}: ${done}/${total} (${minutes} min desde o pedido)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} recebeu o pedido do ícone de ${target}; aguardando o início (${minutes} min)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `O pedido do ícone de ${target} ainda não chegou a ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Figurinha publicada. Categorias: ${categories}`,
     stickerPostedOther:

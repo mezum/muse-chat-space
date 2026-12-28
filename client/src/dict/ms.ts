@@ -133,8 +133,6 @@ export const msDict: Dict = {
       `${partner} sedang menjana ikon ${target}: ${done}/${total} (${minutes} minit sejak permintaan)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} telah menerima permintaan ikon ${target}; menunggu untuk bermula (${minutes} minit)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `Permintaan ikon ${target} belum sampai kepada ${partner} (${minutes} minit)`,
     stickerPostedWithCategories: (categories: string) =>
       `Pelekat sudah ditampal. Kategori: ${categories}`,
     stickerPostedOther:

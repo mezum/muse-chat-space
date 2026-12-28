@@ -138,8 +138,6 @@ export const jaDict = {
       `${partner}が${target}のアイコンを生成中: ${done}/${total}（依頼から${minutes}分）`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner}へ${target}のアイコン生成を依頼済み・開始待ち（依頼から${minutes}分）`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `${partner}へ${target}のアイコン生成を依頼中・まだ届いていません（依頼から${minutes}分）`,
     stickerPostedWithCategories: (categories: string) =>
       `ステッカーを貼りました。カテゴリ: ${categories}`,
     stickerPostedOther:

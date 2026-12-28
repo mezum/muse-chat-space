@@ -132,8 +132,6 @@ export const koDict: Dict = {
       `${partner}님이 ${target}님의 아이콘을 생성 중: ${done}/${total} (요청 후 ${minutes}분)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner}님에게 ${target}님의 아이콘 생성을 요청했어요 · 시작 대기 중 (요청 후 ${minutes}분)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `${target}님의 아이콘 생성 요청이 아직 ${partner}님에게 닿지 않았어요 (요청 후 ${minutes}분)`,
     stickerPostedWithCategories: (categories: string) =>
       `스티커를 붙였어요. 카테고리: ${categories}`,
     stickerPostedOther:

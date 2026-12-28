@@ -644,7 +644,6 @@ export function ProfileSettings({
       api.requestAvatarFromPartner({
         target: args.target,
         note: args.note ? args.note : undefined,
-        delivery: "prompt",
         boardName: document.title || dict.board.title,
       }),
     onMutate: (args) => {

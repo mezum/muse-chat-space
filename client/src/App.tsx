@@ -1385,10 +1385,8 @@ function PartnerStatusLines({ board }: { board: Board }) {
         iconLines.push(
           dict.board.iconGenerating(partnerDisplayName(member), target, done, 8, minutes),
         );
-      } else if (request.dispatchedAt) {
-        iconLines.push(dict.board.iconWaitingStart(partnerDisplayName(member), target, minutes));
       } else {
-        iconLines.push(dict.board.iconUndelivered(partnerDisplayName(member), target, minutes));
+        iconLines.push(dict.board.iconWaitingStart(partnerDisplayName(member), target, minutes));
       }
     }
   }

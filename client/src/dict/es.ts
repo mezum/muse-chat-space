@@ -145,8 +145,6 @@ export const esDict: Dict = {
       `${partner} está generando el icono de ${target}: ${done}/${total} (${minutes} min desde la solicitud)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} recibió la solicitud del icono de ${target}; esperando a que empiece (${minutes} min)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `La solicitud del icono de ${target} aún no llegó a ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Pegatina puesta. Categorías: ${categories}`,
     stickerPostedOther:

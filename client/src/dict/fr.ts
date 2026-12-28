@@ -140,8 +140,6 @@ export const frDict: Dict = {
       `${partner} génère l'icône de ${target} : ${done}/${total} (${minutes} min depuis la demande)`,
     iconWaitingStart: (partner: string, target: string, minutes: number) =>
       `${partner} a reçu la demande d'icône de ${target} — en attente de démarrage (${minutes} min)`,
-    iconUndelivered: (partner: string, target: string, minutes: number) =>
-      `La demande d'icône de ${target} n'est pas encore parvenue à ${partner} (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Autocollant collé. Catégories : ${categories}`,
     stickerPostedOther:
