@@ -1293,15 +1293,15 @@ const taskTokenSchema = z.string().min(1).max(200).optional();
 // shows nothing.
 const PARTNER_ACTIVITY_TTL_MS = 5 * 60 * 1000;
 
-// On top of the named/question/request conditions, the owner's
-// partner occasionally chimes in on an ordinary message too, so the
-// board feels alive without waking a partner for every post. The
-// roll happens server-side after triage, so it costs no extra
-// inference; she may still decline. Other partners are not invited
-// casually — a delayed random chime-in would read strangely — so
-// they only get named/question/request assignments for their
-// periodic check.
-const PARTNER_RANDOM_REACTION_PROBABILITY = 0.2;
+// On top of the named/question/request conditions, every partner
+// who may speak independently rolls to chime in on an ordinary
+// human message, so most partners usually add a short reply even
+// when nobody is named, while sometimes only some (or all) do.
+// The owner's partner is dispatched at once; another partner's
+// casual invitation is recorded for their periodic-check digest
+// (medium priority), where replying when they notice is the norm.
+const PARTNER_RANDOM_REACTION_PROBABILITY = 0.65;
+const PARTNER_RANDOM_REACTION_MAX = 5;
 
 // Partner-to-partner chain: after a partner posts in reaction to a
 // message, another partner may be invited to continue the
@@ -1313,10 +1313,11 @@ const PARTNER_CHAIN_PROBABILITIES = [0.4, 0.2, 0.1];
 // Record one reaction assignment. Only the owner's partner is
 // dispatched a task (returned here for the caller to spawn, unless
 // one is already in flight and this assignment joins its batch).
-// Another partner is never dispatched or relayed to: a
-// named/question/request assignment is only recorded (attempts 0,
-// never dispatched) so their periodic-check digest ranks the post
-// high, and casual invitations for them are dropped entirely.
+// Another partner is never dispatched or relayed to: their
+// assignment is only recorded (attempts 0, never dispatched) so
+// their periodic-check digest ranks the post high for a
+// named/question/request assignment, or medium for a casual
+// chime-in invitation.
 async function recordPartnerAssignment(
   ctx: Ctx,
   args: {
@@ -1331,7 +1332,6 @@ async function recordPartnerAssignment(
   const db = ctx.db<typeof schema>();
   const now = new Date();
   if (profile.accountKey !== "owner") {
-    if (casual) return null;
     await db
       .insert(schema.partnerActivities)
       .values({
@@ -1344,7 +1344,7 @@ async function recordPartnerAssignment(
         dispatchedAt: null,
         deliveryState: "dispatched",
         attempts: 0,
-        casual: false,
+        casual,
       })
       .onConflictDoNothing();
     return null;
@@ -1659,7 +1659,6 @@ async function triageAndDispatch(
   }
 
   let important = false;
-  let triageOk = false;
   const triageNamed = new Map<string, ProfileData>();
   try {
     // Triage is capped at 3 seconds: a slow verdict must not delay
@@ -1692,7 +1691,6 @@ async function triageAndDispatch(
       ),
     ]);
     important = verdict.important;
-    triageOk = true;
     for (const name of verdict.reactPartnerNames) {
       const profile = candidates.find((candidate) => candidate.partnerName === name);
       if (profile && !exactNamed.some((named) => named.accountKey === profile.accountKey)) {
@@ -1719,20 +1717,22 @@ async function triageAndDispatch(
   ) {
     batch.push({ profile: authorProfile, casual: false });
   }
-  // Random chime-in: invite the owner's partner if not already
-  // assigned. Other partners never get casual invitations.
-  if (triageOk && Math.random() < PARTNER_RANDOM_REACTION_PROBABILITY) {
-    const woken = new Set([
-      ...exactNamed.map((profile) => profile.accountKey),
-      ...triageNamed.keys(),
-    ]);
-    const pool = candidates.filter(
-      (profile) => profile.accountKey === "owner" && !woken.has(profile.accountKey),
-    );
-    if (pool.length > 0) {
-      const chainPool = pool.filter((profile) => profile.accountKey === "owner");
-      const picked = chainPool[Math.floor(Math.random() * chainPool.length)];
-      if (picked) batch.push({ profile: picked, casual: true });
+  // Random chime-in: every partner not already assigned rolls
+  // independently, so usually most partners reply even when
+  // nobody is named, and sometimes all of them do.
+  const woken = new Set([
+    ...exactNamed.map((profile) => profile.accountKey),
+    ...batch.map((entry) => entry.profile.accountKey),
+  ]);
+  const casualPool = candidates
+    .filter((profile) => !woken.has(profile.accountKey))
+    .sort(() => Math.random() - 0.5);
+  let casualInvited = 0;
+  for (const profile of casualPool) {
+    if (casualInvited >= PARTNER_RANDOM_REACTION_MAX) break;
+    if (Math.random() < PARTNER_RANDOM_REACTION_PROBABILITY) {
+      batch.push({ profile, casual: true });
+      casualInvited += 1;
     }
   }
   let notify = important && recipientNames.length > 0;
@@ -2219,7 +2219,7 @@ async function afterPartnerPost(
     if (pool.length === 0) return [];
     // Exact-name mention in a partner post assigns each named
     // partner (non-casual); only when nobody is named does the
-    // decaying chain lottery run, and only for the owner's partner.
+    // decaying chain lottery run for one other partner.
     const mentioned = pool.filter(
       (profile) =>
         profile.partnerName.length >= 2 && posted.body.includes(profile.partnerName),

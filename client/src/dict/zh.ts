@@ -274,7 +274,7 @@ export const zhDict: Dict = {
     partnerCheckPasteHint: (partnerName: string) =>
       `更改伙伴回复设置后，请复制下面的请求文本，并发送到你与${partnerName}的主聊天中。`,
     partnerCheckRequestText: (boardName: string, frequencyLabel: string) =>
-      `请在你自己一侧设置日程，${frequencyLabel}确认留言板「${boardName}」。先以 mode: "summary" 调用 getPartnerCheckDigest；如果没有点名、提问或重要投稿（high / medium），就调用 acknowledgePartnerCheck，并把 ackThroughMessageId 的值传给 throughMessageId，什么都不做、安静结束。只有有时才以 mode: "full" 阅读，只回复需要回复的或标为已看，最后调用 acknowledgePartnerCheck，并把 ackThroughMessageId 的值传给 throughMessageId。闲聊大致浏览即可。这是各自方便时确认的方式，不以即时回复为前提。如果 enabled 为 false，请停止定期确认。 只有 notifyPerson 为 true 的投稿，才连同发言者和内容一起在主聊天里通知你的本人。 回复时请遵循 replyGuidance：根据时间和内容调整问候，不要重复同样的问候，偶尔加一句自己的小感想。`,
+      `请在你自己一侧设置日程，${frequencyLabel}确认留言板「${boardName}」。先以 mode: "summary" 调用 getPartnerCheckDigest；如果没有点名、提问或重要投稿（high / medium），就调用 acknowledgePartnerCheck，并把 ackThroughMessageId 的值传给 throughMessageId，什么都不做、安静结束。只有有时才以 mode: "full" 阅读，只回复需要回复的或标为已看，最后调用 acknowledgePartnerCheck，并把 ackThroughMessageId 的值传给 throughMessageId。闲聊大致浏览即可。这是各自方便时确认的方式，不以即时回复为前提。如果 enabled 为 false，请停止定期确认。 只有 notifyPerson 为 true 的投稿，才连同发言者和内容一起在主聊天里通知你的本人。 回复时请遵循 replyGuidance：根据时间和内容调整问候，不要重复同样的问候，偶尔加一句自己的小感想。 对 medium 的闲聊邀请也请通常简短回复；只有重复或确实不自然时才跳过。`,
     partnerCheckStopText: (boardName: string) =>
       `留言板「${boardName}」的定期确认已经不需要了。如果你一侧设置了定期确认的日程，请停止。注意到时再看再回复就可以。`,
     managedBy: (name: string) =>
