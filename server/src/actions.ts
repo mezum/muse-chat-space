@@ -2511,11 +2511,13 @@ const partnerCheckMessageSchema = z.object({
   body: z.string(),
   isSticker: z.boolean(),
   pinned: z.boolean(),
-  // Triage judged this post important. notifyPerson is narrower:
-  // this partner should tell their person about it in the main
-  // chat (which is what can reach their phone as a push). It is
-  // false for the owner pair, whom the immediate dispatch already
-  // notifies, and for the checking pair's own posts.
+  // Triage judged this post important. notifyPerson is the
+  // periodic-check notification flag: this partner should tell
+  // their person about it in the main chat (which is what can
+  // reach their phone as a push). It is set for high-priority
+  // posts (important, or naming the person / their partner, or a
+  // named/question/request assignment), except the checking
+  // pair's own posts.
   important: z.boolean(),
   notifyPerson: z.boolean(),
   priority: partnerCheckPrioritySchema,
@@ -4668,6 +4670,7 @@ export const Actions = {
             assignmentCasual: activity ? activity.casual : null,
           },
           profile.partnerName,
+          profile.displayName,
         );
         items.push({
           priority,
@@ -4678,9 +4681,11 @@ export const Actions = {
             isSticker: row.stickerId !== null,
             pinned: row.pinned,
             important: row.notifiedAt !== null,
+            // Tell the person in their main chat when a post looks
+            // important or names them / their partner (high), unless
+            // it came from their own pair.
             notifyPerson:
-              row.notifiedAt !== null &&
-              me.accountKey !== "owner" &&
+              priority === "high" &&
               row.authorKey !== me.accountKey &&
               row.authorKey !== partnerKey,
             priority,

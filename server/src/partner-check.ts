@@ -45,10 +45,16 @@ const OBVIOUS_ASK =
 export function classifyPartnerCheckMessage(
   candidate: PartnerCheckCandidate,
   partnerName: string,
+  personName = "",
 ): PartnerCheckPriority {
   if (candidate.assignmentCasual === false) return "high";
   if (candidate.notified) return "high";
   if (partnerName.length >= 2 && candidate.body.includes(partnerName)) {
+    return "high";
+  }
+  // The person themselves being named is high too: their partner
+  // passes it on to them at periodic-check time (notifyPerson).
+  if (personName.length >= 2 && candidate.body.includes(personName)) {
     return "high";
   }
   if (candidate.assignmentCasual === true) return "medium";
