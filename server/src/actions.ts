@@ -3952,8 +3952,11 @@ export const Actions = {
     request: z.object({
       target: z.enum(["human", "partner"]),
       expression: expressionSchema,
-      // Kept for compatibility; anything but the caller's own pair is
-      // refused (another pair's icon cannot be uploaded into).
+      // Kept for compatibility. With a requestId the request itself
+      // fixes the pair; naming a different pair is refused. Another
+      // pair's icon accepts uploads only as the owner partner's
+      // confirmed proxy staging against that pair's pending
+      // request (see the handler).
       accountKey: z.string().min(1).max(200).optional(),
       requestId: z.number().int().positive().optional(),
       // ~2MB of image at most.
@@ -3971,22 +3974,38 @@ export const Actions = {
       const me = await requireProfileManager(ctx);
       if (!me.profile || !me.accountKey) throw messageError("error.profile_not_found");
       const db = ctx.db<typeof schema>();
-      // Whose icon this is. Only the caller's own pair: uploading
-      // into another pair's icon — directly or staged against their
-      // pending request, by the owner or anyone else — is refused.
-      // The only operation on another pair's icon is
-      // forceResetAvatar, back to the default.
-      const accountKey = args.accountKey ?? me.accountKey;
-      if (accountKey !== me.accountKey) {
+      // Whose icon this is. Normally only the caller's own pair.
+      // One narrow exception: only the board owner's side can put
+      // generated files into the board data, so an invited pair's
+      // partner cannot upload its own generated set. The owner's
+      // partner (never the owner person) may therefore stage
+      // images against another pair's pending request — the
+      // request fixes whose icon and which target, and cancelling
+      // it ends the permission. Confirming that the images really
+      // came from that pair's partner happens in the connection
+      // conversation before this is called; the action description
+      // states that rule, since the server cannot see the
+      // conversation. Direct uploads into another pair's icon
+      // (no pending request) stay refused for everyone.
+      const [request] =
+        args.requestId !== undefined
+          ? await db
+              .select()
+              .from(schema.avatarRequests)
+              .where(eq(schema.avatarRequests.id, args.requestId))
+          : [undefined];
+      const accountKey = request?.accountKey ?? args.accountKey ?? me.accountKey;
+      const proxyUpload = accountKey !== me.accountKey;
+      if (proxyUpload && !(me.isOwner && me.isAgent && request)) {
         throw messageError("error.other_pair_proxy_upload_forbidden");
       }
-      const profile = me.profile;
+      if (args.accountKey !== undefined && args.accountKey !== accountKey) {
+        throw messageError("error.other_pair_proxy_upload_forbidden");
+      }
+      const profile = proxyUpload ? await loadProfile(ctx, accountKey) : me.profile;
+      if (!profile) throw messageError("error.profile_not_found");
 
       if (args.requestId !== undefined) {
-        const [request] = await db
-          .select()
-          .from(schema.avatarRequests)
-          .where(eq(schema.avatarRequests.id, args.requestId));
         if (
           !request ||
           request.accountKey !== accountKey ||
@@ -4214,9 +4233,17 @@ export const Actions = {
         ctx.invalidateQueries();
         for (const row of pending) row.acknowledgedAt ??= now;
       }
+      // An invited pair's partner cannot put generated files into
+      // the board data, so its working specification hands the set
+      // to the owner's partner for a confirmed proxy upload; the
+      // owner pair's partner uploads directly.
+      const ownerProfile = me.isOwner ? null : await loadProfile(ctx, "owner");
       return {
         requests: await Promise.all(pending.map((row) => publicAvatarRequest(ctx, row))),
-        format: avatarWorkSpec(),
+        format: avatarWorkSpec({
+          isOwnerPair: me.isOwner,
+          ownerPartnerName: ownerProfile?.partnerName ?? null,
+        }),
       };
     },
   }),
