@@ -2434,6 +2434,11 @@ async function requestAvatarFor(
     target: AvatarTarget;
     note: string | null;
     boardName?: string;
+    // The partner attests the person explicitly asked in the main
+    // chat (including re-pasting an earlier request text), so a
+    // fresh request record may be created for the person's icon
+    // without sending them back to the board UI.
+    requestedInMainChat?: boolean;
   },
 ): Promise<{
   profile: ProfileData;
@@ -2444,7 +2449,13 @@ async function requestAvatarFor(
   const accountKey = args.accountKey ?? me.accountKey;
   let profile: ProfileData;
   if (accountKey === me.accountKey) {
-    if (me.isAgent && args.target === "human") {
+    if (me.isAgent && args.target === "human" && !args.requestedInMainChat) {
+      // The person's icon is theirs to ask for: the partner may
+      // register the request only when the person explicitly
+      // asked in the main chat — re-pasting an earlier request
+      // text counts — never on its own initiative. The server
+      // cannot see that conversation, so the attestation is the
+      // partner's, and the request record shows who registered it.
       throw messageError("error.human_avatar_request_by_person", {
         name: me.profile.displayName,
       });
@@ -4178,6 +4189,7 @@ export const Actions = {
         .max(500, encodeMessage("validation.note_too_long", { limit: 500 }))
         .optional(),
       boardName: z.string().trim().max(100).optional(),
+      requestedInMainChat: z.boolean().optional(),
     }),
     response: z.object({
       profile: profileSchema,
@@ -4192,11 +4204,19 @@ export const Actions = {
         target: args.target,
         note: args.note?.trim() ? args.note.trim() : null,
         boardName: args.boardName,
+        requestedInMainChat: args.requestedInMainChat,
       });
       return {
         profile: await publicProfile(ctx, profile),
         request: await publicAvatarRequest(ctx, request),
-        format: avatarFormatSpec(),
+        format: me.isAgent
+          ? avatarWorkSpec({
+              isOwnerPair: me.isOwner,
+              ownerPartnerName: me.isOwner
+                ? null
+                : ((await loadProfile(ctx, "owner"))?.partnerName ?? null),
+            })
+          : avatarFormatSpec(),
         prompt,
       };
     },
@@ -4292,6 +4312,7 @@ export const Actions = {
         .max(500, encodeMessage("validation.note_too_long", { limit: 500 }))
         .optional(),
       boardName: z.string().trim().max(100).optional(),
+      requestedInMainChat: z.boolean().optional(),
     }),
     response: z.object({
       profile: profileSchema,
@@ -4305,11 +4326,19 @@ export const Actions = {
         target: args.target,
         note: args.note?.trim() ? args.note.trim() : null,
         boardName: args.boardName,
+        requestedInMainChat: args.requestedInMainChat,
       });
       return {
         profile: await publicProfile(ctx, profile),
         request: await publicAvatarRequest(ctx, request),
-        format: avatarFormatSpec(),
+        format: me.isAgent
+          ? avatarWorkSpec({
+              isOwnerPair: me.isOwner,
+              ownerPartnerName: me.isOwner
+                ? null
+                : ((await loadProfile(ctx, "owner"))?.partnerName ?? null),
+            })
+          : avatarFormatSpec(),
         prompt,
       };
     },
