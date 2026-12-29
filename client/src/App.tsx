@@ -188,10 +188,7 @@ export function App() {
   useSpaceViewer();
   // Poll the board while the page is open so other people's messages (and
   // pin changes, which come from the same list) appear without reopening.
-  // The icon-request status in the profile settings (初期状態 / 依頼中 /
-  // 生成中: m/8 / 差替中 / 差替済) rides this same poll — at 15 seconds it is
-  // already more frequent than the roughly-a-minute refresh asked for,
-  // so no separate progress fetch is added. This is only a database
+  // This is only a database
   // read — no model tokens are spent — so a short interval is fine.
   // TanStack Query pauses the interval while the tab is hidden and
   // refetches on focus/return, and the composer, editing, and settings
@@ -205,20 +202,14 @@ export function App() {
     // sharing keep unchanged subtrees referentially stable.
     placeholderData: (previous) => previous,
     structuralSharing: true,
-    // While a partner is reacting (typing line) or an icon set is in
-    // flight, poll faster so the status above the composer feels live;
-    // otherwise the calm 15-second interval is plenty.
+    // While a partner is reacting (typing line), poll faster so the
+    // status above the composer feels live; otherwise the calm
+    // 15-second interval is plenty.
     refetchInterval: (query) => {
       const data = query.state.data;
       const busy =
         (data?.activities.length ?? 0) > 0 ||
-        (data?.failedReactions.length ?? 0) > 0 ||
-        (data?.members.some(
-          (m) =>
-            m.humanAvatarRequest?.status === "pending" ||
-            m.partnerAvatarRequest?.status === "pending",
-        ) ??
-          false);
+        (data?.failedReactions.length ?? 0) > 0;
       return busy ? 3_000 : 15_000;
     },
   });
@@ -1400,10 +1391,7 @@ export function App() {
 }
 
 // The status lines above the composer: partners currently reacting
-// (typing), and icon sets being generated — who is making whose icon,
-// how far along, and how long the request has been waiting. This is
-// the always-visible counterpart of the per-icon status in settings,
-// so a long generation never looks like nothing is happening.
+// (typing), and reaction assignments that could not be delivered.
 function PartnerStatusLines({ board }: { board: Board }) {
   const queryClient = useQueryClient();
   const resend = useMutation({
@@ -1418,31 +1406,8 @@ function PartnerStatusLines({ board }: { board: Board }) {
         .map((a) => a.partnerName),
     ),
   ];
-  const now = Date.now();
-  const iconLines: string[] = [];
-  for (const member of board.members) {
-    const requests = [
-      { request: member.humanAvatarRequest, target: member.displayName },
-      { request: member.partnerAvatarRequest, target: partnerDisplayName(member) },
-    ];
-    for (const { request, target } of requests) {
-      if (!request || request.status !== "pending") continue;
-      const minutes = Math.max(
-        0,
-        Math.floor((now - new Date(request.createdAt).getTime()) / 60_000),
-      );
-      const done = request.uploadedExpressions.length;
-      if (done > 0 || request.acknowledgedAt) {
-        iconLines.push(
-          dict.board.iconGenerating(partnerDisplayName(member), target, done, 8, minutes),
-        );
-      } else {
-        iconLines.push(dict.board.iconWaitingStart(partnerDisplayName(member), target, minutes));
-      }
-    }
-  }
   const failed = board.failedReactions;
-  if (typingNames.length === 0 && iconLines.length === 0 && failed.length === 0) {
+  if (typingNames.length === 0 && failed.length === 0) {
     return null;
   }
   return (
@@ -1450,11 +1415,6 @@ function PartnerStatusLines({ board }: { board: Board }) {
       {typingNames.map((name) => (
         <p key={name} className="animate-pulse text-sm font-bold text-[var(--wall-text)]">
           {dict.board.typing(name)}
-        </p>
-      ))}
-      {iconLines.map((line) => (
-        <p key={line} className="text-sm text-[var(--wall-dim)]">
-          {line}
         </p>
       ))}
       {failed.map((item) => (

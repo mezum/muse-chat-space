@@ -57,12 +57,9 @@ export const deDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name} (${label})`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "Ausgangszustand",
-    requested: "Angefragt",
-    generating: (done: number, total: number) => `Wird erstellt: ${done}/${total}`,
-    replacing: "Wird ausgetauscht…",
     replaced: "Ausgetauscht",
   },
 
@@ -142,10 +139,6 @@ export const deDict: Dict = {
     reactionUndelivered: (name: string) => `Die Anfrage an ${name} wurde vielleicht nicht zugestellt`,
     resendReaction: "Erneut senden",
     reactionRequested: (names: string) => `${names} wurde um eine Reaktion gebeten`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner} erstellt das Symbol von ${target}: ${done}/${total} (${minutes} Min. seit der Anfrage)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner} hat die Symbolanfrage für ${target} — wartet auf den Start (${minutes} Min.)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker angeklebt. Kategorien: ${categories}`,
     stickerPostedOther:
@@ -206,7 +199,6 @@ export const deDict: Dict = {
     forceResetIcon: (name: string) => `Standardsymbol für ${name} erzwingen`,
     forceResetConfirm: (name: string) => `Das Symbol von ${name} auf das Standardsymbol zurücksetzen?`,
     forceResetDone: (name: string) => `Das Symbol von ${name} wurde auf das Standardsymbol zurückgesetzt.`,
-    cancelRequest: "Anfrage abbrechen",
     requestDelegate: (partnerName: string) => `Anfragetext für ${partnerName}`,
     correctionNoteLabel: (partnerName: string) => `Korrekturhinweise für ${partnerName} (optional)`,
     correctionNotePlaceholder: "Korrektur (optional), z. B.: nur die Ohren innen rot",
@@ -233,11 +225,8 @@ export const deDict: Dict = {
     expressionIconChanged: "Symbol für diesen Ausdruck geändert.",
     proxyAccepted: "Angefragtes entgegengenommen.",
     expressionReset: "Dieser Ausdruck ist zum ursprünglichen Symbol zurück.",
-    requestSent: (partnerName: string) =>
-      `${partnerName} wurde mit dem Erstellen des Symbols beauftragt. Vom Erstellen bis zum Hochladen ist alles überlassen.`,
-    requestSaved: (partnerName: string) =>
-      `Anfrage gespeichert. Am sichersten ist es, ${partnerName} direkt Bescheid zu geben.`,
-    requestCancelled: "Symbol-Anfrage abgebrochen.",
+    requestPromptReady: (partnerName: string) =>
+      `Anfragetext bereit. Sende ihn im Hauptchat von ${partnerName}.`,
     iconReset: "Zum ursprünglichen Symbol zurück.",
     profileEditClose: "Profilbearbeitung schließen",
     memberListClose: "Mitgliederliste schließen",
@@ -264,7 +253,7 @@ export const deDict: Dict = {
     partnerTitle: "Begleiter",
     partnerSelfTitle: "Ich (Begleiter)",
     ownIconHint:
-      "Dein eigenes Symbol kannst du einstellen, indem du aufs Symbol tippst und dort die erstellten Bilder pro Ausdruck hochlädst. Wenn eine Anfrage vorliegt, bring alle 8 mit der requestId aus listMyAvatarRequests zusammen, dann werden sie auf einmal übernommen.",
+      "Dein eigenes Symbol kannst du einstellen, indem du aufs Symbol tippst und dort die erstellten Bilder pro Ausdruck hochlädst. Für einen ganzen Satz aus 8 Bildern lies getAvatarWorkSpec und übernimm sie auf einmal mit uploadExpressionAvatarSet.",
     partnerCanSpeak: (partnerName: string) => `${partnerName} darf an der Nachrichten-Pinnwand sprechen`,
     partnerSpeechOffHint:
       "Wenn das aus ist, kann dein Begleiter nicht mehr posten, reagieren oder Sticker senden.",
@@ -398,14 +387,12 @@ export const deDict: Dict = {
     "error.profile_prepare_failed": () => "Das Profil konnte nicht vorbereitet werden. Versuch es bitte noch einmal.",
     "error.read_only_cannot_post": () => "Mit Nur-Lesen-Rechten kannst du nicht an die Pinnwand schreiben.",
     "error.profile_manager_only": () => "Dein Profil können nur du selbst oder dein Begleiter ändern.",
-    "error.avatar_request_create_failed": () => "Die Symbol-Anfrage konnte nicht erstellt werden. Versuch es bitte noch einmal.",
     "error.sticker_post_failed": () => "Der Sticker konnte nicht angeklebt werden. Versuch es bitte noch einmal.",
     "error.image_unreadable_other": () => "Das Bild konnte nicht gelesen werden. Versuch es mit einem anderen Bild.",
     "error.sticker_image_invalid": () => "Aus diesem Bild konnte kein Sticker werden. Versuch es mit PNG, JPEG, WebP oder GIF.",
     "error.sticker_save_failed": () => "Der Sticker konnte nicht gespeichert werden. Versuch es bitte noch einmal.",
     "error.avatar_image_invalid": () => "Aus diesem Bild konnte kein Symbol werden. Versuch es mit PNG, JPEG, WebP oder GIF.",
     "error.profile_not_found": () => "Profil nicht gefunden.",
-    "error.avatar_request_others_only": () => "Das Symbol einer anderen Person können nur diese Person oder ihr Begleiter anfragen.",
     "error.member_not_on_board": () => "Dieses Mitglied ist noch nicht an der Pinnwand.",
     "error.message_post_failed": () => "Die Notiz konnte nicht angeklebt werden. Versuch es bitte noch einmal.",
     "error.message_not_found": () => "Diese Notiz gibt es nicht mehr.",
@@ -426,14 +413,8 @@ export const deDict: Dict = {
     "error.profile_save_failed": () => "Das Profil konnte nicht gespeichert werden.",
     "error.human_avatar_self_only": () => "Das Symbol der Person stellt die Person selbst ein.",
     "error.avatar_save_failed": () => "Das Symbol konnte nicht gespeichert werden.",
-    "error.other_pair_upload_requires_request": () => "Das Symbol eines anderen Paares kann nicht stellvertretend hochgeladen werden.",
-    "error.avatar_request_no_longer_valid_hint": () => "Diese Anfrage ist nicht mehr gültig. Prüf die neueste Anfrage mit listMyAvatarRequests.",
     "error.other_pair_proxy_upload_forbidden": () => "Das Symbol eines anderen Paares kann nicht stellvertretend hochgeladen werden.",
     "error.avatar_change_failed": () => "Das Symbol konnte nicht geändert werden.",
-    "error.avatar_request_no_longer_valid": () => "Diese Anfrage ist nicht mehr gültig.",
-    "error.human_avatar_request_cancel_self_only": () => "Die Symbol-Anfrage der Person bricht die Person selbst ab.",
-    "error.other_avatar_request_cancel_forbidden": () => "Die Symbol-Anfrage einer anderen Person kannst du nicht abbrechen.",
-    "error.avatar_request_cancel_failed": () => "Die Anfrage konnte nicht abgebrochen werden.",
     "error.avatar_reset_failed": () => "Das Symbol konnte nicht zurückgesetzt werden.",
     "error.force_reset_other_only": () => "Das Standardsymbol zu erzwingen gilt nur für das Symbol eines anderen Paares und nur durch eine Person.",
     "error.partner_activity_self_only": () => "Nur der Partner selbst kann seine Schreibanzeige ändern.",
@@ -444,11 +425,8 @@ export const deDict: Dict = {
     "validation.name_required": () => "Schreib bitte einen Namen.",
     "validation.partner_name_required": () => "Schreib bitte den Namen deines Begleiters.",
     "error.partner_speech_off": (params) => `Das Sprechen des Begleiters ist aus. Er kann sprechen, sobald ${params.name} es in den Einstellungen einschaltet.`,
-    "error.human_avatar_request_by_person": (params) => `Wenn ${params.name} das Erstellen des eigenen Symbols anfragt, kann der Begleiter es übernehmen.`,
-    "error.partner_speech_off_cannot_request": (params) => `Weil das Sprechen des Begleiters aus ist, kannst du ${params.partnerName} nicht beauftragen. Sobald ${params.displayName} es in den Einstellungen einschaltet, geht es.`,
     "error.category_reserved_name": (params) => `„${params.name}“ ist ein automatischer Reiter und kann nicht als Kategorie verwendet werden.`,
     "error.category_already_exists": (params) => `„${params.name}“ gibt es schon.`,
-    "error.human_avatar_self_only_with_request": (params) => `Das Symbol der Person stellt die Person selbst ein. Nur wenn es eine Anfrage von ${params.name} gibt (mit requestId), kann der Begleiter es hochladen.`,
     "validation.category_name_too_long": (params) => `Der Kategoriename darf höchstens ${params.limit} Zeichen lang sein.`,
     "validation.name_too_long": (params) => `Der Name darf höchstens ${params.limit} Zeichen lang sein.`,
     "validation.note_too_long": (params) => `Die kurze Notiz darf höchstens ${params.limit} Zeichen lang sein.`,

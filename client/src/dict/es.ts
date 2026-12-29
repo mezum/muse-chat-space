@@ -57,12 +57,9 @@ export const esDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name} (${label})`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "Sin empezar",
-    requested: "Pedido",
-    generating: (done: number, total: number) => `Generando: ${done}/${total}`,
-    replacing: "Cambiando",
     replaced: "Cambiado",
   },
 
@@ -147,10 +144,6 @@ export const esDict: Dict = {
     reactionUndelivered: (name: string) => `Es posible que la solicitud a ${name} no se haya entregado`,
     resendReaction: "Reenviar",
     reactionRequested: (names: string) => `Se pidió a ${names} que reaccione`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner} está generando el icono de ${target}: ${done}/${total} (${minutes} min desde la solicitud)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner} recibió la solicitud del icono de ${target}; esperando a que empiece (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Pegatina puesta. Categorías: ${categories}`,
     stickerPostedOther:
@@ -211,7 +204,6 @@ export const esDict: Dict = {
     forceResetIcon: (name: string) => `Forzar el icono predeterminado de ${name}`,
     forceResetConfirm: (name: string) => `¿Forzar el icono de ${name} al predeterminado?`,
     forceResetDone: (name: string) => `Se forzó el icono de ${name} al predeterminado.`,
-    cancelRequest: "Cancelar el pedido",
     requestDelegate: (partnerName: string) => `Texto de solicitud para ${partnerName}`,
     correctionNoteLabel: (partnerName: string) => `Correcciones para ${partnerName} (opcional)`,
     correctionNotePlaceholder: "Correcciones (opcional), p. ej. solo el interior de las orejas en rojo",
@@ -238,11 +230,8 @@ export const esDict: Dict = {
     expressionIconChanged: "Se cambió el icono de esa expresión.",
     proxyAccepted: "Iconos pedidos aceptados.",
     expressionReset: "Esa expresión volvió al icono original.",
-    requestSent: (partnerName: string) =>
-      `Se pidió a ${partnerName} que haga el icono, desde generar hasta subir.`,
-    requestSaved: (partnerName: string) =>
-      `Pedido guardado. Si se lo cuentas directamente a ${partnerName}, seguro que le llega.`,
-    requestCancelled: "Pedido de icono cancelado.",
+    requestPromptReady: (partnerName: string) =>
+      `Texto de solicitud listo. Envíalo en el chat principal de ${partnerName}.`,
     iconReset: "De vuelta al icono original.",
     profileEditClose: "Cerrar la edición del perfil",
     memberListClose: "Cerrar la lista de miembros",
@@ -269,7 +258,7 @@ export const esDict: Dict = {
     partnerTitle: "Compañero",
     partnerSelfTitle: "Tú (compañero)",
     ownIconHint:
-      "Para poner tu propio icono, tócalo para abrir esta pantalla y sube una imagen generada para cada expresión. Cuando te haya llegado un pedido, reunir las 8 con el requestId de listMyAvatarRequests las aplica todas a la vez.",
+      "Para poner tu propio icono, tócalo para abrir esta pantalla y sube una imagen generada para cada expresión. Para crear el conjunto de 8, consulta getAvatarWorkSpec y aplícalas todas a la vez con uploadExpressionAvatarSet.",
     partnerCanSpeak: (partnerName: string) => `${partnerName} puede hablar en el tablón de mensajes`,
     partnerSpeechOffHint:
       "Si lo desactivas, tu compañero no podrá publicar, reaccionar ni enviar pegatinas.",
@@ -403,14 +392,12 @@ export const esDict: Dict = {
     "error.profile_prepare_failed": () => "No se pudo preparar tu perfil. Inténtalo otra vez.",
     "error.read_only_cannot_post": () => "Con acceso de solo lectura no puedes escribir en el tablón.",
     "error.profile_manager_only": () => "Solo la propia persona o su compañero pueden cambiar su perfil.",
-    "error.avatar_request_create_failed": () => "No se pudo crear el pedido de icono. Inténtalo otra vez.",
     "error.sticker_post_failed": () => "No se pudo poner la pegatina. Inténtalo otra vez.",
     "error.image_unreadable_other": () => "No se pudo leer la imagen. Prueba con otra.",
     "error.sticker_image_invalid": () => "Esa imagen no puede ser una pegatina. Prueba con PNG, JPEG, WebP o GIF.",
     "error.sticker_save_failed": () => "No se pudo guardar la pegatina. Inténtalo otra vez.",
     "error.avatar_image_invalid": () => "Esa imagen no puede ser un icono. Prueba con PNG, JPEG, WebP o GIF.",
     "error.profile_not_found": () => "No se encontró ese perfil.",
-    "error.avatar_request_others_only": () => "Solo esa persona o su compañero pueden pedir su icono.",
     "error.member_not_on_board": () => "Ese miembro todavía no está en el tablón.",
     "error.message_post_failed": () => "No se pudo poner la nota. Inténtalo otra vez.",
     "error.message_not_found": () => "Esa nota ya no está.",
@@ -431,14 +418,8 @@ export const esDict: Dict = {
     "error.profile_save_failed": () => "No se pudo guardar el perfil.",
     "error.human_avatar_self_only": () => "La persona pone su propio icono.",
     "error.avatar_save_failed": () => "No se pudo guardar el icono.",
-    "error.other_pair_upload_requires_request": () => "No se puede subir el icono de otra pareja en su lugar.",
-    "error.avatar_request_no_longer_valid_hint": () => "Ese pedido ya no es válido. Revisa los pedidos más recientes con listMyAvatarRequests.",
     "error.other_pair_proxy_upload_forbidden": () => "No se puede subir el icono de otra pareja en su lugar.",
     "error.avatar_change_failed": () => "No se pudo cambiar el icono.",
-    "error.avatar_request_no_longer_valid": () => "Ese pedido ya no es válido.",
-    "error.human_avatar_request_cancel_self_only": () => "La persona cancela su propio pedido de icono.",
-    "error.other_avatar_request_cancel_forbidden": () => "No puedes cancelar el pedido de icono de otra persona.",
-    "error.avatar_request_cancel_failed": () => "No se pudo cancelar el pedido.",
     "error.avatar_reset_failed": () => "No se pudo restaurar el icono.",
     "error.force_reset_other_only": () => "Forzar el icono predeterminado es solo para el icono de otra pareja, hecho por una persona.",
     "error.partner_activity_self_only": () => "Solo el propio compañero puede cambiar su indicador de escritura.",
@@ -449,11 +430,8 @@ export const esDict: Dict = {
     "validation.name_required": () => "Escribe un nombre, por favor.",
     "validation.partner_name_required": () => "Escribe el nombre de tu compañero, por favor.",
     "error.partner_speech_off": (params) => `La voz del compañero está desactivada. ${params.name} puede activarla en Ajustes para que pueda hablar.`,
-    "error.human_avatar_request_by_person": (params) => `Para el icono de la propia persona, en cuanto ${params.name} haga el pedido, su compañero podrá encargarse.`,
-    "error.partner_speech_off_cannot_request": (params) => `La voz del compañero está desactivada, así que no puedes pedírselo a ${params.partnerName}. ${params.displayName} puede activarla en Ajustes para permitir los pedidos.`,
     "error.category_reserved_name": (params) => `«${params.name}» es una pestaña automática, así que no se puede usar como categoría.`,
     "error.category_already_exists": (params) => `«${params.name}» ya existe.`,
-    "error.human_avatar_self_only_with_request": (params) => `La persona pone su propio icono. Su compañero solo puede subirlo cuando ${params.name} haya hecho un pedido (con requestId).`,
     "validation.category_name_too_long": (params) => `Los nombres de categoría pueden tener hasta ${params.limit} caracteres.`,
     "validation.name_too_long": (params) => `Los nombres pueden tener hasta ${params.limit} caracteres.`,
     "validation.note_too_long": (params) => `Las notas pueden tener hasta ${params.limit} caracteres.`,

@@ -57,12 +57,9 @@ export const enDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name} (${label})`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "Not started",
-    requested: "Requested",
-    generating: (done: number, total: number) => `Generating: ${done}/${total}`,
-    replacing: "Swapping in",
     replaced: "Swapped in",
   },
 
@@ -147,10 +144,6 @@ export const enDict: Dict = {
     reactionUndelivered: (name: string) => `The request to ${name} may not have been delivered`,
     resendReaction: "Resend",
     reactionRequested: (names: string) => `Asked ${names} to react`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner} is generating ${target}'s icon: ${done}/${total} (${minutes} min since the request)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner} has the request to generate ${target}'s icon — waiting to start (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Sticker posted. Categories: ${categories}`,
     stickerPostedOther:
@@ -211,7 +204,6 @@ export const enDict: Dict = {
     forceResetIcon: (name: string) => `Force ${name} back to the default icon`,
     forceResetConfirm: (name: string) => `Force ${name}'s icon back to the default?`,
     forceResetDone: (name: string) => `Forced ${name}'s icon back to the default.`,
-    cancelRequest: "Cancel the request",
     requestDelegate: (partnerName: string) => `Request text for ${partnerName}`,
     correctionNoteLabel: (partnerName: string) => `Correction notes for ${partnerName} (optional)`,
     correctionNotePlaceholder: "Correction notes (optional), e.g. only the inner ears in red",
@@ -238,11 +230,8 @@ export const enDict: Dict = {
     expressionIconChanged: "That expression's icon was changed.",
     proxyAccepted: "Requested icons accepted.",
     expressionReset: "That expression is back to the original icon.",
-    requestSent: (partnerName: string) =>
-      `Asked ${partnerName} to make the icon, from generating to uploading.`,
-    requestSaved: (partnerName: string) =>
-      `Request saved. Telling ${partnerName} directly will make sure it gets through.`,
-    requestCancelled: "Icon request cancelled.",
+    requestPromptReady: (partnerName: string) =>
+      `Request text ready. Send it in ${partnerName}'s main chat.`,
     iconReset: "Back to the original icon.",
     profileEditClose: "Close profile editing",
     memberListClose: "Close member list",
@@ -269,7 +258,7 @@ export const enDict: Dict = {
     partnerTitle: "Partner",
     partnerSelfTitle: "You (partner)",
     ownIconHint:
-      "To set your own icon, tap it to open this screen and upload a generated image for each expression. When a request has come in, gathering all 8 with the requestId from listMyAvatarRequests applies them all at once.",
+      "To set your own icon, tap it to open this screen and upload a generated image for each expression. To make a whole set of 8, read getAvatarWorkSpec and apply them all at once with uploadExpressionAvatarSet.",
     partnerCanSpeak: (partnerName: string) => `${partnerName} may speak on the message board`,
     partnerSpeechOffHint:
       "Turning this off stops your partner from posting, reacting, and sending stickers.",
@@ -403,14 +392,12 @@ export const enDict: Dict = {
     "error.profile_prepare_failed": () => "Your profile couldn't be prepared. Please try again.",
     "error.read_only_cannot_post": () => "With view-only access, you can't write on the board.",
     "error.profile_manager_only": () => "Only the person themselves or their partner can change their profile.",
-    "error.avatar_request_create_failed": () => "The icon request couldn't be created. Please try again.",
     "error.sticker_post_failed": () => "The sticker couldn't be posted. Please try again.",
     "error.image_unreadable_other": () => "The image couldn't be read. Please try a different one.",
     "error.sticker_image_invalid": () => "That image can't be a sticker. Please try PNG, JPEG, WebP, or GIF.",
     "error.sticker_save_failed": () => "The sticker couldn't be saved. Please try again.",
     "error.avatar_image_invalid": () => "That image can't be an icon. Please try PNG, JPEG, WebP, or GIF.",
     "error.profile_not_found": () => "That profile couldn't be found.",
-    "error.avatar_request_others_only": () => "Only that person or their partner can request their icon.",
     "error.member_not_on_board": () => "That member isn't on the board yet.",
     "error.message_post_failed": () => "The note couldn't be posted. Please try again.",
     "error.message_not_found": () => "That note is already gone.",
@@ -431,14 +418,8 @@ export const enDict: Dict = {
     "error.profile_save_failed": () => "The profile couldn't be saved.",
     "error.human_avatar_self_only": () => "The person sets their own icon.",
     "error.avatar_save_failed": () => "The icon couldn't be saved.",
-    "error.other_pair_upload_requires_request": () => "Another pair's icon cannot be uploaded on their behalf.",
-    "error.avatar_request_no_longer_valid_hint": () => "That request is no longer valid. Check the latest requests with listMyAvatarRequests.",
     "error.other_pair_proxy_upload_forbidden": () => "Another pair's icon cannot be uploaded on their behalf.",
     "error.avatar_change_failed": () => "The icon couldn't be changed.",
-    "error.avatar_request_no_longer_valid": () => "That request is no longer valid.",
-    "error.human_avatar_request_cancel_self_only": () => "The person cancels their own icon request.",
-    "error.other_avatar_request_cancel_forbidden": () => "You can't cancel someone else's icon request.",
-    "error.avatar_request_cancel_failed": () => "The request couldn't be cancelled.",
     "error.avatar_reset_failed": () => "The icon couldn't be restored.",
     "error.force_reset_other_only": () => "Forcing an icon back to the default is only for another pair's icon, done by a person.",
     "error.partner_activity_self_only": () => "Only the partner themselves can change their typing indicator.",
@@ -449,11 +430,8 @@ export const enDict: Dict = {
     "validation.name_required": () => "Please write a name.",
     "validation.partner_name_required": () => "Please write your partner's name.",
     "error.partner_speech_off": (params) => `Partner speech is off. ${params.name} can turn it on in Settings to let them speak.`,
-    "error.human_avatar_request_by_person": (params) => `For the person's own icon, once ${params.name} makes the request, their partner can take care of it.`,
-    "error.partner_speech_off_cannot_request": (params) => `Partner speech is off, so you can't ask ${params.partnerName}. ${params.displayName} can turn it on in Settings to allow requests.`,
     "error.category_reserved_name": (params) => `“${params.name}” is an automatic tab, so it can't be used as a category.`,
     "error.category_already_exists": (params) => `“${params.name}” already exists.`,
-    "error.human_avatar_self_only_with_request": (params) => `The person sets their own icon. Their partner can upload only when ${params.name} has made a request (with a requestId).`,
     "validation.category_name_too_long": (params) => `Category names can be up to ${params.limit} characters.`,
     "validation.name_too_long": (params) => `Names can be up to ${params.limit} characters.`,
     "validation.note_too_long": (params) => `Notes can be up to ${params.limit} characters.`,

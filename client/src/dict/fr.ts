@@ -57,12 +57,9 @@ export const frDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name} (${label})`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "État initial",
-    requested: "Demande en cours",
-    generating: (done: number, total: number) => `Génération : ${done}/${total}`,
-    replacing: "Remplacement…",
     replaced: "Remplacé",
   },
 
@@ -142,10 +139,6 @@ export const frDict: Dict = {
     reactionUndelivered: (name: string) => `La demande à ${name} n\u2019a peut-être pas été livrée`,
     resendReaction: "Renvoyer",
     reactionRequested: (names: string) => `Réaction demandée à ${names}`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner} génère l'icône de ${target} : ${done}/${total} (${minutes} min depuis la demande)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner} a reçu la demande d'icône de ${target} — en attente de démarrage (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Autocollant collé. Catégories : ${categories}`,
     stickerPostedOther:
@@ -206,7 +199,6 @@ export const frDict: Dict = {
     forceResetIcon: (name: string) => `Forcer l'icône par défaut de ${name}`,
     forceResetConfirm: (name: string) => `Forcer l'icône de ${name} à celle par défaut ?`,
     forceResetDone: (name: string) => `L'icône de ${name} a été forcée à celle par défaut.`,
-    cancelRequest: "Annuler la demande",
     requestDelegate: (partnerName: string) => `Texte de demande pour ${partnerName}`,
     correctionNoteLabel: (partnerName: string) => `Indications de correction pour ${partnerName} (facultatif)`,
     correctionNotePlaceholder: "Correction (facultatif), ex. : rouge seulement à l'intérieur des oreilles",
@@ -233,11 +225,8 @@ export const frDict: Dict = {
     expressionIconChanged: "Icône de cette expression changée.",
     proxyAccepted: "Icônes demandées reçues.",
     expressionReset: "Cette expression est revenue à l'icône d'origine.",
-    requestSent: (partnerName: string) =>
-      `Demande de création d'icône envoyée à ${partnerName}. On lui laisse tout, de la génération à l'envoi.`,
-    requestSaved: (partnerName: string) =>
-      `Demande enregistrée. Le plus sûr est de le dire directement à ${partnerName}.`,
-    requestCancelled: "Demande d'icône annulée.",
+    requestPromptReady: (partnerName: string) =>
+      `Texte de demande prêt. Envoie-le dans la discussion principale de ${partnerName}.`,
     iconReset: "Retour à l'icône d'origine.",
     profileEditClose: "Fermer la modification du profil",
     memberListClose: "Fermer la liste des membres",
@@ -264,7 +253,7 @@ export const frDict: Dict = {
     partnerTitle: "Compagnon",
     partnerSelfTitle: "Moi (compagnon)",
     ownIconHint:
-      "Pour ta propre icône, touche l'icône pour ouvrir l'écran, puis envoie les images générées expression par expression. Si une demande est en cours, réunis les 8 images avec le requestId de listMyAvatarRequests et elles seront appliquées toutes ensemble.",
+      "Pour ta propre icône, touche l'icône pour ouvrir l'écran, puis envoie les images générées expression par expression. Pour créer les 8 d'un coup, lis getAvatarWorkSpec et applique-les ensemble avec uploadExpressionAvatarSet.",
     partnerCanSpeak: (partnerName: string) => `${partnerName} peut parler sur le tableau de messages`,
     partnerSpeechOffHint:
       "Si c'est désactivé, ton compagnon ne pourra plus poster, réagir ni envoyer d'autocollants.",
@@ -398,14 +387,12 @@ export const frDict: Dict = {
     "error.profile_prepare_failed": () => "Le profil n'a pas pu être préparé. Réessaie, s'il te plaît.",
     "error.read_only_cannot_post": () => "Avec un accès en lecture seule, tu ne peux pas écrire sur le tableau.",
     "error.profile_manager_only": () => "Ton profil ne peut être modifié que par toi ou ton compagnon.",
-    "error.avatar_request_create_failed": () => "La demande d'icône n'a pas pu être créée. Réessaie, s'il te plaît.",
     "error.sticker_post_failed": () => "L'autocollant n'a pas pu être collé. Réessaie, s'il te plaît.",
     "error.image_unreadable_other": () => "L'image n'a pas pu être lue. Essaie avec une autre image.",
     "error.sticker_image_invalid": () => "Cette image n'a pas pu devenir un autocollant. Essaie en PNG, JPEG, WebP ou GIF.",
     "error.sticker_save_failed": () => "L'autocollant n'a pas pu être enregistré. Réessaie, s'il te plaît.",
     "error.avatar_image_invalid": () => "Cette image n'a pas pu devenir une icône. Essaie en PNG, JPEG, WebP ou GIF.",
     "error.profile_not_found": () => "Profil introuvable.",
-    "error.avatar_request_others_only": () => "L'icône de quelqu'un d'autre ne peut être demandée que par cette personne ou son compagnon.",
     "error.member_not_on_board": () => "Ce membre n'est pas encore sur le tableau.",
     "error.message_post_failed": () => "Le mot n'a pas pu être collé. Réessaie, s'il te plaît.",
     "error.message_not_found": () => "Ce mot n'existe plus.",
@@ -426,14 +413,8 @@ export const frDict: Dict = {
     "error.profile_save_failed": () => "Le profil n'a pas pu être enregistré.",
     "error.human_avatar_self_only": () => "L'icône de la personne est réglée par la personne elle-même.",
     "error.avatar_save_failed": () => "L'icône n'a pas pu être enregistrée.",
-    "error.other_pair_upload_requires_request": () => "L'icône d'un autre duo ne peut pas être envoyée à sa place.",
-    "error.avatar_request_no_longer_valid_hint": () => "Cette demande n'est plus valable. Vérifie la dernière demande avec listMyAvatarRequests.",
     "error.other_pair_proxy_upload_forbidden": () => "L'icône d'un autre duo ne peut pas être envoyée à sa place.",
     "error.avatar_change_failed": () => "L'icône n'a pas pu être changée.",
-    "error.avatar_request_no_longer_valid": () => "Cette demande n'est plus valable.",
-    "error.human_avatar_request_cancel_self_only": () => "La demande d'icône de la personne est annulée par la personne elle-même.",
-    "error.other_avatar_request_cancel_forbidden": () => "Tu ne peux pas annuler la demande d'icône de quelqu'un d'autre.",
-    "error.avatar_request_cancel_failed": () => "La demande n'a pas pu être annulée.",
     "error.avatar_reset_failed": () => "L'icône n'a pas pu être restaurée.",
     "error.force_reset_other_only": () => "Forcer l'icône par défaut ne concerne que l'icône d'un autre duo, par une personne.",
     "error.partner_activity_self_only": () => "Seul le partenaire lui-même peut changer son indicateur de saisie.",
@@ -444,11 +425,8 @@ export const frDict: Dict = {
     "validation.name_required": () => "Écris un nom.",
     "validation.partner_name_required": () => "Écris le nom de ton compagnon.",
     "error.partner_speech_off": (params) => `La parole du compagnon est désactivée. Il pourra parler quand ${params.name} l'activera dans les réglages.`,
-    "error.human_avatar_request_by_person": (params) => `Si ${params.name} demande la création de son icône, son compagnon pourra s'en occuper.`,
-    "error.partner_speech_off_cannot_request": (params) => `La parole du compagnon étant désactivée, tu ne peux pas faire de demande à ${params.partnerName}. Tu pourras quand ${params.displayName} l'activera dans les réglages.`,
     "error.category_reserved_name": (params) => `« ${params.name} » est un onglet automatique, il ne peut pas servir de catégorie.`,
     "error.category_already_exists": (params) => `« ${params.name} » existe déjà.`,
-    "error.human_avatar_self_only_with_request": (params) => `L'icône de la personne est réglée par la personne elle-même. Le compagnon ne peut l'envoyer que s'il y a une demande de ${params.name} (avec requestId).`,
     "validation.category_name_too_long": (params) => `Le nom de catégorie fait ${params.limit} caractères maximum.`,
     "validation.name_too_long": (params) => `Le nom fait ${params.limit} caractères maximum.`,
     "validation.note_too_long": (params) => `Le petit mot fait ${params.limit} caractères maximum.`,

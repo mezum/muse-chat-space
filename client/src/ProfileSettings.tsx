@@ -13,7 +13,7 @@
 // replaced in a row), one image for all expressions, reset, and
 // delegating a whole set to the pair's partner Muse (with an optional
 // correction note), who generates the eight images and uploads them
-// against a request. The partner Muse,
+// as one set. Nothing about the ask is recorded. The partner Muse,
 // opening this itself, can change only its own name and icon. The
 // member-list popup lists everyone on the board, so a newly added
 // member (and their
@@ -23,9 +23,8 @@
 // upload, expression replacement, unify, or generation request/prompt
 // for another pair exists here or on the server.
 //
-// Icon-request progress shows as one status only — 初期状態 / 依頼中 /
-// 生成中: m/8 / 差替中 / 差替済 (see iconStatus) — with no counts,
-// uploaded/missing lists, or completion times beside it. The status
+// Icon status is one word only — 初期状態 / 差替済 (see iconStatus).
+// There is no request record and no in-flight progress. The status
 // refreshes on its own while this screen is open: profile/members
 // arrive from the board query, which App already polls every 15
 // seconds (paused while the tab is hidden, refetched on return), so
@@ -120,33 +119,10 @@ async function prepareAvatarFile(file: File): Promise<PreparedAvatar> {
   };
 }
 
-type AvatarRequestInfo = MemberProfile["partnerAvatarRequest"];
-
-// The one status shown for an icon, derived only from what the data
-// actually says — no invented in-between states:
-// - a pending request with nothing in yet is 依頼中, with some of the
-//   eight staged it is 生成中: m/8, and with all eight staged (the
-//   server normally switches over in the same write, so this is at
-//   most a passing moment) it is 差替中;
-// - with no request in flight, an icon that has been replaced — a
-//   completed set still in place, or any direct upload — is 差替済,
-//   and the untouched initial icon is 初期状態. A completed request
-//   whose set was later reset away therefore reads 初期状態 again,
-//   and a cancelled request leaves whichever of the two the current
-//   icon is.
-function iconStatus(
-  request: AvatarRequestInfo,
-  avatar: AvatarInfo,
-  canReset: boolean,
-): string {
-  if (request?.status === "pending") {
-    const staged = request.uploadedExpressions.length;
-    // Acknowledged but nothing uploaded yet is already generating;
-    // only an unacknowledged request is still just 依頼中.
-    if (staged === 0 && !request.acknowledgedAt) return dict.iconStatus.requested;
-    if (staged >= EXPRESSIONS.length) return dict.iconStatus.replacing;
-    return dict.iconStatus.generating(staged, EXPRESSIONS.length);
-  }
+// The one status shown for an icon: 差替済 once it has been replaced
+// (any direct upload or expression image), 初期状態 while untouched.
+// There is no request record, so no in-flight progress to show.
+function iconStatus(avatar: AvatarInfo, canReset: boolean): string {
   const replaced =
     canReset || EXPRESSIONS.some((e) => avatar.expressionUrls[e.key] !== null);
   return replaced ? dict.iconStatus.replaced : dict.iconStatus.initial;
@@ -164,9 +140,7 @@ function PersonCard({
   onUploadExpression,
   onDeleteExpression,
   onRequest,
-  onCancelRequest,
   onReset,
-  request,
   requesterPartnerName,
   showRequest,
   requesting,
@@ -188,9 +162,7 @@ function PersonCard({
   onUploadExpression: (file: File, expression: Expression) => void;
   onDeleteExpression: (expression: Expression) => void;
   onRequest: (note: string) => void;
-  onCancelRequest: (requestId: number) => void;
   onReset: () => void;
-  request: AvatarRequestInfo;
   // Who would fulfil a request (the pair's partner), for labels.
   requesterPartnerName: string;
   showRequest: boolean;
@@ -398,22 +370,10 @@ function PersonCard({
               )}
             </div>
 
-            {/* Progress is the one status alone; the cancel button is
-                the only extra while a request is in flight. */}
             <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-alt)] px-3 py-2 ring-1 ring-[var(--border)]">
               <p role="status" className="min-w-0 text-xs font-bold text-[var(--text)]">
-                {iconStatus(request, avatar, canReset)}
+                {iconStatus(avatar, canReset)}
               </p>
-              {request?.status === "pending" && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onCancelRequest(request.id)}
-                  className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-bold text-[var(--dim)] ring-1 ring-[var(--border)] disabled:opacity-50"
-                >
-                  {dict.profile.cancelRequest}
-                </button>
-              )}
             </div>
 
             {showRequest && (
@@ -425,7 +385,7 @@ function PersonCard({
                   {dict.profile.correctionNoteLabel(requesterPartnerName)}
                 </label>
                 <input
-                  {...FIELDS.requestAvatarFromPartner.note}
+                  {...FIELDS.getAvatarRequestPrompt.note}
                   id={`${inputId}-note`}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
@@ -535,7 +495,7 @@ export function ProfileSettings({
   };
 
   // Follow the saved profile when it changes underneath (the partner
-  // finishing an icon request, the other side renaming), without
+  // finishing an icon set, the other side renaming), without
   // clobbering typing:
   // only resync a field that still shows the previous saved value.
   const savedRef = useRef(profile);
@@ -641,7 +601,7 @@ export function ProfileSettings({
       partnerName: string;
       targetName: string;
     }) =>
-      api.requestAvatarFromPartner({
+      api.getAvatarRequestPrompt({
         target: args.target,
         note: args.note ? args.note : undefined,
         boardName: document.title || dict.board.title,
@@ -663,7 +623,7 @@ export function ProfileSettings({
         text: result.prompt,
         error: "",
       });
-      setLocalMessage(dict.profile.requestSaved(args.partnerName));
+      setLocalMessage(dict.profile.requestPromptReady(args.partnerName));
     },
     onError: (error, args) => {
       showError(error);
@@ -696,13 +656,6 @@ export function ProfileSettings({
     }
   };
 
-  const cancelRequest = useMutation({
-    mutationFn: (requestId: number) => api.cancelAvatarRequest({ requestId }),
-    onSuccess: () => setLocalMessage(dict.profile.requestCancelled),
-    onError: showError,
-    onSettled: invalidate,
-  });
-
   const reset = useMutation({
     mutationFn: (target: "human" | "partner") => api.resetMyAvatar({ target }),
     onSuccess: () => setLocalMessage(dict.profile.iconReset),
@@ -710,8 +663,8 @@ export function ProfileSettings({
     onSettled: invalidate,
   });
 
-  // The only operation on another pair's icon: force one speaker back
-  // to the default, after the confirmation dialog naming them.
+  // Force another pair's icon back to the default, after the
+  // confirmation dialog naming them.
   const forceReset = useMutation({
     mutationFn: (args: {
       accountKey: string;
@@ -836,7 +789,6 @@ export function ProfileSettings({
     uploadExpression.isPending ||
     deleteExpression.isPending ||
     requestAvatar.isPending ||
-    cancelRequest.isPending ||
     reset.isPending ||
     forceReset.isPending;
   const namesValid =
@@ -905,7 +857,6 @@ export function ProfileSettings({
             busy={busy}
             canReset={profile.avatarCanReset}
             statusMessage={localMessage}
-            request={profile.humanAvatarRequest}
             requesterPartnerName={profile.partnerName}
             showRequest={!isAgent}
             requesting={requesting === "human"}
@@ -924,7 +875,6 @@ export function ProfileSettings({
                 targetName: profile.displayName,
               })
             }
-            onCancelRequest={(requestId) => cancelRequest.mutate(requestId)}
             onReset={() => reset.mutate("human")}
           />
           <PersonCard
@@ -938,7 +888,6 @@ export function ProfileSettings({
             busy={busy}
             canReset={profile.partnerAvatarCanReset}
             statusMessage={localMessage}
-            request={profile.partnerAvatarRequest}
             requesterPartnerName={profile.partnerName}
             showRequest={!isAgent}
             requesting={requesting === "partner"}
@@ -957,7 +906,6 @@ export function ProfileSettings({
                 targetName: profile.partnerName,
               })
             }
-            onCancelRequest={(requestId) => cancelRequest.mutate(requestId)}
             onReset={() => reset.mutate("partner")}
           />
           {isAgent && (
@@ -1262,13 +1210,9 @@ export function ProfileSettings({
               <p role="status" className="mt-1.5 text-xs font-bold text-[var(--dim)]">
                 {dict.profile.memberStatus(
                   member.displayName,
-                  iconStatus(member.humanAvatarRequest, member.avatar, member.avatarCanReset),
+                  iconStatus(member.avatar, member.avatarCanReset),
                   partnerDisplayName(member),
-                  iconStatus(
-                    member.partnerAvatarRequest,
-                    member.partnerAvatar,
-                    member.partnerAvatarCanReset,
-                  ),
+                  iconStatus(member.partnerAvatar, member.partnerAvatarCanReset),
                 )}
               </p>
               {!isAgent &&

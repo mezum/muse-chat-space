@@ -44,9 +44,6 @@ export const ptDict: Dict = {
 
   iconStatus: {
     initial: "Estado inicial",
-    requested: "Solicitado",
-    generating: (done: number, total: number) => `Gerando: ${done}/${total}`,
-    replacing: "Substituindo",
     replaced: "Substituído",
   },
 
@@ -126,10 +123,6 @@ export const ptDict: Dict = {
     reactionUndelivered: (name: string) => `O pedido para ${name} pode não ter sido entregue`,
     resendReaction: "Reenviar",
     reactionRequested: (names: string) => `Foi pedido a ${names} que reaja`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner} está gerando o ícone de ${target}: ${done}/${total} (${minutes} min desde o pedido)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner} recebeu o pedido do ícone de ${target}; aguardando o início (${minutes} min)`,
     stickerPostedWithCategories: (categories: string) =>
       `Figurinha publicada. Categorias: ${categories}`,
     stickerPostedOther:
@@ -190,7 +183,6 @@ export const ptDict: Dict = {
     forceResetIcon: (name: string) => `Forçar o ícone padrão de ${name}`,
     forceResetConfirm: (name: string) => `Forçar o ícone de ${name} para o padrão?`,
     forceResetDone: (name: string) => `O ícone de ${name} foi forçado para o padrão.`,
-    cancelRequest: "Cancelar a solicitação",
     requestDelegate: (partnerName: string) => `Texto do pedido para ${partnerName}`,
     correctionNoteLabel: (partnerName: string) => `Instruções de correção para ${partnerName} (opcional)`,
     correctionNotePlaceholder: "Instruções de correção (opcional), ex.: só a parte interna das orelhas em vermelho",
@@ -217,11 +209,8 @@ export const ptDict: Dict = {
     expressionIconChanged: "Ícone dessa expressão alterado.",
     proxyAccepted: "Ícones solicitados recebidos.",
     expressionReset: "Essa expressão voltou ao ícone original.",
-    requestSent: (partnerName: string) =>
-      `Solicitação de criação de ícone enviada para ${partnerName}. Ele cuida da geração até o envio.`,
-    requestSaved: (partnerName: string) =>
-      `Solicitação salva. Para garantir, avise também diretamente ${partnerName}.`,
-    requestCancelled: "Solicitação de ícone cancelada.",
+    requestPromptReady: (partnerName: string) =>
+      `Texto do pedido pronto. Envie no chat principal de ${partnerName}.`,
     iconReset: "Voltou ao ícone original.",
     profileEditClose: "Fechar a edição do perfil",
     memberListClose: "Fechar a lista de membros",
@@ -248,7 +237,7 @@ export const ptDict: Dict = {
     partnerTitle: "Parceiro",
     partnerSelfTitle: "Eu (parceiro)",
     ownIconHint:
-      "Para o seu ícone, toque no ícone para abrir a tela e envie as imagens geradas, uma para cada expressão. Se você recebeu uma solicitação, prepare 8 com o requestId de listMyAvatarRequests e elas serão aplicadas todas juntas.",
+      "Para o seu ícone, toque no ícone para abrir a tela e envie as imagens geradas, uma para cada expressão. Para criar o conjunto de 8, leia getAvatarWorkSpec e aplique todas de uma vez com uploadExpressionAvatarSet.",
     partnerCanSpeak: (partnerName: string) => `${partnerName} pode escrever no quadro de recados`,
     partnerSpeechOffHint:
       "Se desligar, o parceiro não poderá publicar, reagir nem enviar figurinhas.",
@@ -374,14 +363,12 @@ export const ptDict: Dict = {
     "error.profile_prepare_failed": () => "Não foi possível preparar o perfil. Tente de novo.",
     "error.read_only_cannot_post": () => "Com permissão só de leitura, você não pode escrever no quadro.",
     "error.profile_manager_only": () => "Seu perfil só pode ser alterado por você ou pelo seu parceiro.",
-    "error.avatar_request_create_failed": () => "Não foi possível criar a solicitação de ícone. Tente de novo.",
     "error.sticker_post_failed": () => "Não foi possível publicar a figurinha. Tente de novo.",
     "error.image_unreadable_other": () => "Não foi possível ler a imagem. Tente outra.",
     "error.sticker_image_invalid": () => "Essa imagem não pode virar figurinha. Tente PNG, JPEG, WebP ou GIF.",
     "error.sticker_save_failed": () => "Não foi possível salvar a figurinha. Tente de novo.",
     "error.avatar_image_invalid": () => "Essa imagem não pode virar ícone. Tente PNG, JPEG, WebP ou GIF.",
     "error.profile_not_found": () => "Perfil não encontrado.",
-    "error.avatar_request_others_only": () => "O ícone de outra pessoa só pode ser solicitado por ela ou pelo parceiro dela.",
     "error.member_not_on_board": () => "Esse membro ainda não está no quadro.",
     "error.message_post_failed": () => "Não foi possível publicar a mensagem. Tente de novo.",
     "error.message_not_found": () => "Essa mensagem não existe mais.",
@@ -402,14 +389,8 @@ export const ptDict: Dict = {
     "error.profile_save_failed": () => "Não foi possível salvar o perfil.",
     "error.human_avatar_self_only": () => "O ícone da pessoa quem define é a própria pessoa.",
     "error.avatar_save_failed": () => "Não foi possível salvar o ícone.",
-    "error.other_pair_upload_requires_request": () => "O ícone de outra dupla não pode ser enviado no lugar dela.",
-    "error.avatar_request_no_longer_valid_hint": () => "Essa solicitação não é mais válida. Confira as solicitações mais recentes com listMyAvatarRequests.",
     "error.other_pair_proxy_upload_forbidden": () => "O ícone de outra dupla não pode ser enviado no lugar dela.",
     "error.avatar_change_failed": () => "Não foi possível alterar o ícone.",
-    "error.avatar_request_no_longer_valid": () => "Essa solicitação não é mais válida.",
-    "error.human_avatar_request_cancel_self_only": () => "A solicitação de ícone da pessoa quem cancela é a própria pessoa.",
-    "error.other_avatar_request_cancel_forbidden": () => "Você não pode cancelar a solicitação de ícone de outra pessoa.",
-    "error.avatar_request_cancel_failed": () => "Não foi possível cancelar a solicitação.",
     "error.avatar_reset_failed": () => "Não foi possível restaurar o ícone.",
     "error.force_reset_other_only": () => "Forçar o ícone padrão é apenas para o ícone de outra dupla, feito por uma pessoa.",
     "error.partner_activity_self_only": () => "Somente o próprio parceiro pode alterar seu indicador de digitação.",
@@ -420,11 +401,8 @@ export const ptDict: Dict = {
     "validation.name_required": () => "Escreva um nome.",
     "validation.partner_name_required": () => "Escreva o nome do parceiro.",
     "error.partner_speech_off": (params) => `As mensagens do parceiro estão desligadas. Ele poderá escrever quando ${params.name} ligar nas configurações.`,
-    "error.human_avatar_request_by_person": (params) => `Se ${params.name} solicitar a criação do próprio ícone, o parceiro pode cuidar disso.`,
-    "error.partner_speech_off_cannot_request": (params) => `Como as mensagens do parceiro estão desligadas, você não pode fazer solicitações para ${params.partnerName}. Poderá quando ${params.displayName} ligar nas configurações.`,
     "error.category_reserved_name": (params) => `“${params.name}” é uma aba automática, então não pode ser usada como categoria.`,
     "error.category_already_exists": (params) => `“${params.name}” já existe.`,
-    "error.human_avatar_self_only_with_request": (params) => `O ícone da pessoa quem define é a própria pessoa. O parceiro só pode enviar quando houver uma solicitação (com requestId) de ${params.name}.`,
     "validation.category_name_too_long": (params) => `O nome da categoria pode ter no máximo ${params.limit} caracteres.`,
     "validation.name_too_long": (params) => `O nome pode ter no máximo ${params.limit} caracteres.`,
     "validation.note_too_long": (params) => `A nota pode ter no máximo ${params.limit} caracteres.`,

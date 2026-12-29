@@ -50,12 +50,9 @@ export const msDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name} (${label})`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "Keadaan awal",
-    requested: "Diminta",
-    generating: (done: number, total: number) => `Sedang dibuat: ${done}/${total}`,
-    replacing: "Sedang diganti",
     replaced: "Sudah diganti",
   },
 
@@ -135,10 +132,6 @@ export const msDict: Dict = {
     reactionUndelivered: (name: string) => `Permintaan kepada ${name} mungkin tidak sampai`,
     resendReaction: "Hantar semula",
     reactionRequested: (names: string) => `Telah meminta ${names} memberi reaksi`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner} sedang menjana ikon ${target}: ${done}/${total} (${minutes} minit sejak permintaan)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner} telah menerima permintaan ikon ${target}; menunggu untuk bermula (${minutes} minit)`,
     stickerPostedWithCategories: (categories: string) =>
       `Pelekat sudah ditampal. Kategori: ${categories}`,
     stickerPostedOther:
@@ -199,7 +192,6 @@ export const msDict: Dict = {
     forceResetIcon: (name: string) => `Paksa ikon ${name} kepada lalai`,
     forceResetConfirm: (name: string) => `Paksa ikon ${name} kepada yang lalai?`,
     forceResetDone: (name: string) => `Ikon ${name} telah dipaksa kepada yang lalai.`,
-    cancelRequest: "Batalkan permintaan",
     requestDelegate: (partnerName: string) => `Teks permintaan untuk ${partnerName}`,
     correctionNoteLabel: (partnerName: string) => `Nota pembetulan untuk ${partnerName} (pilihan)`,
     correctionNotePlaceholder: "Nota pembetulan (pilihan) contoh: hanya bahagian dalam telinga berwarna merah",
@@ -226,11 +218,8 @@ export const msDict: Dict = {
     expressionIconChanged: "Ikon ekspresi itu sudah ditukar.",
     proxyAccepted: "Ikon permintaan sudah diterima.",
     expressionReset: "Ekspresi itu sudah dikembalikan kepada ikon asal.",
-    requestSent: (partnerName: string) =>
-      `Permintaan membuat ikon sudah dihantar kepada ${partnerName}. Dari membuat hingga memuat naik, semuanya diserahkan kepadanya.`,
-    requestSaved: (partnerName: string) =>
-      `Permintaan sudah disimpan. Lebih pasti jika diberitahu terus kepada ${partnerName}.`,
-    requestCancelled: "Permintaan ikon sudah dibatalkan.",
+    requestPromptReady: (partnerName: string) =>
+      `Teks permintaan sedia. Hantar dalam sembang utama ${partnerName}.`,
     iconReset: "Sudah dikembalikan kepada ikon asal.",
     profileEditClose: "Tutup edit profil",
     memberListClose: "Tutup senarai ahli",
@@ -257,7 +246,7 @@ export const msDict: Dict = {
     partnerTitle: "Rakan",
     partnerSelfTitle: "Saya (rakan)",
     ownIconHint:
-      "Ikon sendiri boleh ditetapkan dengan memuat naik gambar yang dibuat untuk setiap ekspresi dari skrin yang dibuka dengan mengetik ikon. Apabila ada permintaan, cukupkan 8 dengan requestId daripada listMyAvatarRequests dan semuanya akan digunakan serentak.",
+      "Ikon sendiri boleh ditetapkan dengan memuat naik gambar yang dibuat untuk setiap ekspresi dari skrin yang dibuka dengan mengetik ikon. Untuk membuat set 8 sekali gus, baca getAvatarWorkSpec dan gunakan uploadExpressionAvatarSet untuk menggunakannya serentak.",
     partnerCanSpeak: (partnerName: string) => `${partnerName} boleh bercakap di papan mesej`,
     partnerSpeechOffHint:
       "Apabila dimatikan, rakan tidak boleh membuat hantaran, memberi reaksi atau menghantar pelekat.",
@@ -391,14 +380,12 @@ export const msDict: Dict = {
     "error.profile_prepare_failed": () => "Profil tidak dapat disediakan. Cuba lagi ya.",
     "error.read_only_cannot_post": () => "Dengan kebenaran melihat sahaja, tidak boleh menulis di papan.",
     "error.profile_manager_only": () => "Profil sendiri hanya boleh ditukar oleh orangnya atau rakannya.",
-    "error.avatar_request_create_failed": () => "Permintaan ikon tidak dapat dibuat. Cuba lagi ya.",
     "error.sticker_post_failed": () => "Pelekat tidak dapat ditampal. Cuba lagi ya.",
     "error.image_unreadable_other": () => "Gambar tidak dapat dibaca. Cuba gambar lain ya.",
     "error.sticker_image_invalid": () => "Gambar itu tidak dapat dijadikan pelekat. Cuba PNG, JPEG, WebP atau GIF ya.",
     "error.sticker_save_failed": () => "Pelekat tidak dapat disimpan. Cuba lagi ya.",
     "error.avatar_image_invalid": () => "Gambar itu tidak dapat dijadikan ikon. Cuba PNG, JPEG, WebP atau GIF ya.",
     "error.profile_not_found": () => "Profil tidak dijumpai.",
-    "error.avatar_request_others_only": () => "Ikon orang lain hanya boleh diminta oleh orang itu atau rakannya.",
     "error.member_not_on_board": () => "Ahli itu belum berada di papan lagi.",
     "error.message_post_failed": () => "Mesej tidak dapat ditampal. Cuba lagi ya.",
     "error.message_not_found": () => "Mesej itu sudah tiada.",
@@ -419,14 +406,8 @@ export const msDict: Dict = {
     "error.profile_save_failed": () => "Profil tidak dapat disimpan.",
     "error.human_avatar_self_only": () => "Ikon orangnya ditetapkan oleh orangnya sendiri.",
     "error.avatar_save_failed": () => "Ikon tidak dapat disimpan.",
-    "error.other_pair_upload_requires_request": () => "Ikon pasangan lain tidak boleh dimuat naik bagi pihaknya.",
-    "error.avatar_request_no_longer_valid_hint": () => "Permintaan itu sudah tidak sah. Semak permintaan terkini dengan listMyAvatarRequests ya.",
     "error.other_pair_proxy_upload_forbidden": () => "Ikon pasangan lain tidak boleh dimuat naik bagi pihaknya.",
     "error.avatar_change_failed": () => "Ikon tidak dapat ditukar.",
-    "error.avatar_request_no_longer_valid": () => "Permintaan itu sudah tidak sah.",
-    "error.human_avatar_request_cancel_self_only": () => "Permintaan ikon orangnya dibatalkan oleh orangnya sendiri.",
-    "error.other_avatar_request_cancel_forbidden": () => "Permintaan ikon orang lain tidak boleh dibatalkan.",
-    "error.avatar_request_cancel_failed": () => "Permintaan tidak dapat dibatalkan.",
     "error.avatar_reset_failed": () => "Ikon tidak dapat dikembalikan.",
     "error.force_reset_other_only": () => "Memaksa ikon lalai hanya untuk ikon pasangan lain, dilakukan oleh seseorang.",
     "error.partner_activity_self_only": () => "Hanya pasangan itu sendiri boleh menukar penunjuk menaipnya.",
@@ -437,11 +418,8 @@ export const msDict: Dict = {
     "validation.name_required": () => "Tulis nama ya.",
     "validation.partner_name_required": () => "Tulis nama rakan ya.",
     "error.partner_speech_off": (params) => `Rakan tidak dibenarkan bercakap. Apabila ${params.name} menghidupkannya dalam tetapan, rakan boleh bercakap.`,
-    "error.human_avatar_request_by_person": (params) => `Pembuatan ikon orangnya boleh diuruskan oleh rakan apabila ${params.name} memintanya.`,
-    "error.partner_speech_off_cannot_request": (params) => `Oleh sebab rakan tidak dibenarkan bercakap, permintaan kepada ${params.partnerName} tidak dapat dibuat. Apabila ${params.displayName} menghidupkannya dalam tetapan, permintaan boleh dibuat.`,
     "error.category_reserved_name": (params) => `“${params.name}” ialah tab automatik, jadi ia tidak boleh digunakan untuk kategori.`,
     "error.category_already_exists": (params) => `“${params.name}” sudah ada.`,
-    "error.human_avatar_self_only_with_request": (params) => `Ikon orangnya ditetapkan oleh orangnya sendiri. Hanya apabila ada permintaan daripada ${params.name} (dengan requestId), rakan boleh memuat naik.`,
     "validation.category_name_too_long": (params) => `Nama kategori maksimum ${params.limit} aksara.`,
     "validation.name_too_long": (params) => `Nama maksimum ${params.limit} aksara.`,
     "validation.note_too_long": (params) => `Nota maksimum ${params.limit} aksara.`,

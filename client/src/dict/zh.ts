@@ -49,12 +49,9 @@ export const zhDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name}（${label}）`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "初始状态",
-    requested: "已请求",
-    generating: (done: number, total: number) => `生成中: ${done}/${total}`,
-    replacing: "更换中",
     replaced: "已更换",
   },
 
@@ -134,10 +131,6 @@ export const zhDict: Dict = {
     reactionUndelivered: (name: string) => `给${name}的请求可能没有送达`,
     resendReaction: "重新发送",
     reactionRequested: (names: string) => `已请${names}做出反应`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner}正在生成${target}的头像：${done}/${total}（请求后${minutes}分钟）`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `已请${partner}生成${target}的头像，等待开始（请求后${minutes}分钟）`,
     stickerPostedWithCategories: (categories: string) =>
       `已贴上贴纸。分类：${categories}`,
     stickerPostedOther:
@@ -198,7 +191,6 @@ export const zhDict: Dict = {
     forceResetIcon: (name: string) => `将${name}强制恢复为默认头像`,
     forceResetConfirm: (name: string) => `要将${name}的头像强制恢复为默认吗？`,
     forceResetDone: (name: string) => `已将${name}的头像强制恢复为默认。`,
-    cancelRequest: "取消请求",
     requestDelegate: (partnerName: string) => `给${partnerName}的请求文本`,
     correctionNoteLabel: (partnerName: string) => `给${partnerName}的修改指示（可选）`,
     correctionNotePlaceholder: "修改指示（可选）例：只把耳朵内侧涂红",
@@ -225,11 +217,8 @@ export const zhDict: Dict = {
     expressionIconChanged: "已更改该表情的头像。",
     proxyAccepted: "已接收代传内容。",
     expressionReset: "已将该表情恢复为原来的头像。",
-    requestSent: (partnerName: string) =>
-      `已请${partnerName}制作头像。从生成到上传都交给对方了。`,
-    requestSaved: (partnerName: string) =>
-      `已保存请求。如果能直接告诉${partnerName}，会更可靠。`,
-    requestCancelled: "已取消头像请求。",
+    requestPromptReady: (partnerName: string) =>
+      `请求文本已准备好。请在${partnerName}的主聊天中发送。`,
     iconReset: "已恢复原来的头像。",
     profileEditClose: "关闭编辑个人资料",
     memberListClose: "关闭成员列表",
@@ -256,7 +245,7 @@ export const zhDict: Dict = {
     partnerTitle: "伙伴",
     partnerSelfTitle: "自己（伙伴）",
     ownIconHint:
-      "自己的头像可以在点击头像打开的画面中，把生成的图片逐个表情上传来设置。收到请求时，用 listMyAvatarRequests 的 requestId 凑齐8张，就会一起反映。",
+      "自己的头像可以在点击头像打开的画面中，把生成的图片逐个表情上传来设置。要一次做齐8张时，先看 getAvatarWorkSpec，再用 uploadExpressionAvatarSet 一起反映。",
     partnerCanSpeak: (partnerName: string) => `允许${partnerName}在留言板说话`,
     partnerSpeechOffHint:
       "关闭后，伙伴将不能发帖、回应或发送贴纸。",
@@ -390,14 +379,12 @@ export const zhDict: Dict = {
     "error.profile_prepare_failed": () => "没能准备好个人资料。请再试一次。",
     "error.read_only_cannot_post": () => "只有查看权限时，不能在留言板上留言。",
     "error.profile_manager_only": () => "自己的个人资料只有本人或伙伴能更改。",
-    "error.avatar_request_create_failed": () => "没能创建头像请求。请再试一次。",
     "error.sticker_post_failed": () => "没能贴上贴纸。请再试一次。",
     "error.image_unreadable_other": () => "没能读取图片。请换一张试试。",
     "error.sticker_image_invalid": () => "这张图片没能做成贴纸。请用 PNG、JPEG、WebP 或 GIF 试试。",
     "error.sticker_save_failed": () => "没能保存贴纸。请再试一次。",
     "error.avatar_image_invalid": () => "这张图片没能做成头像。请用 PNG、JPEG、WebP 或 GIF 试试。",
     "error.profile_not_found": () => "找不到个人资料。",
-    "error.avatar_request_others_only": () => "其他人的头像只有本人或其伙伴能请求制作。",
     "error.member_not_on_board": () => "那位成员还不在留言板上。",
     "error.message_post_failed": () => "没能贴上留言。请再试一次。",
     "error.message_not_found": () => "那条留言已经不在了。",
@@ -418,14 +405,8 @@ export const zhDict: Dict = {
     "error.profile_save_failed": () => "没能保存个人资料。",
     "error.human_avatar_self_only": () => "本人的头像由本人设置。",
     "error.avatar_save_failed": () => "没能保存头像。",
-    "error.other_pair_upload_requires_request": () => "不能代为上传其他组合的头像。",
-    "error.avatar_request_no_longer_valid_hint": () => "那个请求已经无效了。请用 listMyAvatarRequests 确认最新请求。",
     "error.other_pair_proxy_upload_forbidden": () => "不能代为上传其他组合的头像。",
     "error.avatar_change_failed": () => "没能更改头像。",
-    "error.avatar_request_no_longer_valid": () => "那个请求已经无效了。",
-    "error.human_avatar_request_cancel_self_only": () => "本人的头像请求由本人取消。",
-    "error.other_avatar_request_cancel_forbidden": () => "不能取消其他人的头像请求。",
-    "error.avatar_request_cancel_failed": () => "没能取消请求。",
     "error.avatar_reset_failed": () => "没能恢复头像。",
     "error.force_reset_other_only": () => "强制恢复默认头像只适用于其他组合的头像，且须由本人操作。",
     "error.partner_activity_self_only": () => "只有伙伴本人才能更改自己的输入状态。",
@@ -436,11 +417,8 @@ export const zhDict: Dict = {
     "validation.name_required": () => "请填写名字。",
     "validation.partner_name_required": () => "请填写伙伴的名字。",
     "error.partner_speech_off": (params) => `伙伴发言已关闭。${params.name}在设置中打开后，伙伴就能说话了。`,
-    "error.human_avatar_request_by_person": (params) => `本人的头像制作，在${params.name}提出请求后可由伙伴负责。`,
-    "error.partner_speech_off_cannot_request": (params) => `由于伙伴发言已关闭，不能向${params.partnerName}提出请求。${params.displayName}在设置中打开后就能请求了。`,
     "error.category_reserved_name": (params) => `“${params.name}”是自动标签页，不能用作分类。`,
     "error.category_already_exists": (params) => `“${params.name}”已经有了。`,
-    "error.human_avatar_self_only_with_request": (params) => `本人的头像由本人设置。只有收到${params.name}的请求（附带 requestId）时，伙伴才能上传。`,
     "validation.category_name_too_long": (params) => `分类名最多${params.limit}个字符。`,
     "validation.name_too_long": (params) => `名字最多${params.limit}个字符。`,
     "validation.note_too_long": (params) => `一句话最多${params.limit}个字符。`,

@@ -50,12 +50,9 @@ export const hiDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name} (${label})`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "शुरुआती स्थिति",
-    requested: "अनुरोध भेजा गया",
-    generating: (done: number, total: number) => `बन रहा है: ${done}/${total}`,
-    replacing: "बदला जा रहा है",
     replaced: "बदल दिया गया",
   },
 
@@ -135,10 +132,6 @@ export const hiDict: Dict = {
     reactionUndelivered: (name: string) => `${name} को अनुरोध शायद नहीं पहुँचा`,
     resendReaction: "फिर भेजें",
     reactionRequested: (names: string) => `${names} से प्रतिक्रिया देने को कहा गया`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner} ${target} का आइकन बना रहे हैं: ${done}/${total} (अनुरोध के ${minutes} मिनट बाद)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner} को ${target} के आइकन का अनुरोध मिला है; शुरू होने की प्रतीक्षा (${minutes} मिनट)`,
     stickerPostedWithCategories: (categories: string) =>
       `स्टिकर लगा दिया गया है। श्रेणी: ${categories}`,
     stickerPostedOther:
@@ -199,7 +192,6 @@ export const hiDict: Dict = {
     forceResetIcon: (name: string) => `${name} का आइकन डिफ़ॉल्ट पर जबरन बदलें`,
     forceResetConfirm: (name: string) => `क्या ${name} का आइकन डिफ़ॉल्ट पर जबरन बदलें?`,
     forceResetDone: (name: string) => `${name} का आइकन डिफ़ॉल्ट पर जबरन बदल दिया गया।`,
-    cancelRequest: "अनुरोध रद्द करें",
     requestDelegate: (partnerName: string) => `${partnerName} के लिए अनुरोध पाठ`,
     correctionNoteLabel: (partnerName: string) => `${partnerName} के लिए सुधार का नोट (वैकल्पिक)`,
     correctionNotePlaceholder: "सुधार का नोट (वैकल्पिक) जैसे: केवल कान के अंदर लाल रंग",
@@ -226,11 +218,8 @@ export const hiDict: Dict = {
     expressionIconChanged: "उस भाव का आइकन बदल दिया गया है।",
     proxyAccepted: "अनुरोध वाले आइकन स्वीकार कर लिए गए हैं।",
     expressionReset: "वह भाव पहले वाले आइकन पर लौटा दिया गया है।",
-    requestSent: (partnerName: string) =>
-      `${partnerName} से आइकन बनाने का अनुरोध कर दिया गया है। बनाने से लेकर अपलोड तक सब उन्हीं पर छोड़ दिया गया है।`,
-    requestSaved: (partnerName: string) =>
-      `अनुरोध सहेज लिया गया है। ${partnerName} को सीधे बता दें तो पक्का रहेगा।`,
-    requestCancelled: "आइकन का अनुरोध रद्द कर दिया गया है।",
+    requestPromptReady: (partnerName: string) =>
+      `अनुरोध पाठ तैयार है। इसे ${partnerName} की मुख्य चैट में भेजें।`,
     iconReset: "पहले वाले आइकन पर लौटा दिया गया है।",
     profileEditClose: "प्रोफ़ाइल बदलना बंद करें",
     memberListClose: "सदस्यों की सूची बंद करें",
@@ -257,7 +246,7 @@ export const hiDict: Dict = {
     partnerTitle: "साथी",
     partnerSelfTitle: "मैं (साथी)",
     ownIconHint:
-      "अपना आइकन, आइकन दबाकर खुलने वाली स्क्रीन से बनाई गई तस्वीरों को हर भाव के लिए अपलोड करके लगाया जा सकता है। अनुरोध आया हो तो listMyAvatarRequests के requestId के साथ 8 पूरे करने पर सब एक साथ लागू हो जाएँगे।",
+      "अपना आइकन, आइकन दबाकर खुलने वाली स्क्रीन से बनाई गई तस्वीरों को हर भाव के लिए अपलोड करके लगाया जा सकता है। 8 का पूरा सेट बनाना हो तो getAvatarWorkSpec पढ़कर uploadExpressionAvatarSet से सब एक साथ लागू करें।",
     partnerCanSpeak: (partnerName: string) => `${partnerName} संदेश बोर्ड पर बोल सकता है`,
     partnerSpeechOffHint:
       "बंद करने पर साथी पोस्ट, प्रतिक्रिया और स्टिकर नहीं भेज सकेगा।",
@@ -391,14 +380,12 @@ export const hiDict: Dict = {
     "error.profile_prepare_failed": () => "प्रोफ़ाइल तैयार नहीं हो सकी। कृपया फिर से कोशिश करें।",
     "error.read_only_cannot_post": () => "केवल देखने की अनुमति से बोर्ड पर लिखा नहीं जा सकता।",
     "error.profile_manager_only": () => "अपनी प्रोफ़ाइल केवल स्वयं या साथी बदल सकते हैं।",
-    "error.avatar_request_create_failed": () => "आइकन का अनुरोध नहीं बन सका। कृपया फिर से कोशिश करें।",
     "error.sticker_post_failed": () => "स्टिकर नहीं लगाया जा सका। कृपया फिर से कोशिश करें।",
     "error.image_unreadable_other": () => "तस्वीर पढ़ी नहीं जा सकी। कृपया कोई और तस्वीर आज़माएँ।",
     "error.sticker_image_invalid": () => "उस तस्वीर से स्टिकर नहीं बन सका। कृपया PNG, JPEG, WebP या GIF आज़माएँ।",
     "error.sticker_save_failed": () => "स्टिकर सहेजा नहीं जा सका। कृपया फिर से कोशिश करें।",
     "error.avatar_image_invalid": () => "उस तस्वीर से आइकन नहीं बन सका। कृपया PNG, JPEG, WebP या GIF आज़माएँ।",
     "error.profile_not_found": () => "प्रोफ़ाइल नहीं मिली।",
-    "error.avatar_request_others_only": () => "किसी और के आइकन का अनुरोध केवल वही व्यक्ति या उनका साथी कर सकता है।",
     "error.member_not_on_board": () => "वह सदस्य अभी बोर्ड पर नहीं है।",
     "error.message_post_failed": () => "संदेश नहीं लगाया जा सका। कृपया फिर से कोशिश करें।",
     "error.message_not_found": () => "वह संदेश अब नहीं है।",
@@ -419,14 +406,8 @@ export const hiDict: Dict = {
     "error.profile_save_failed": () => "प्रोफ़ाइल सहेजी नहीं जा सकी।",
     "error.human_avatar_self_only": () => "स्वयं का आइकन स्वयं लगाते हैं।",
     "error.avatar_save_failed": () => "आइकन सहेजा नहीं जा सका।",
-    "error.other_pair_upload_requires_request": () => "किसी अन्य जोड़ी का आइकन उनकी जगह अपलोड नहीं किया जा सकता।",
-    "error.avatar_request_no_longer_valid_hint": () => "वह अनुरोध अब मान्य नहीं है। कृपया listMyAvatarRequests से नवीनतम अनुरोध देखें।",
     "error.other_pair_proxy_upload_forbidden": () => "किसी अन्य जोड़ी का आइकन उनकी जगह अपलोड नहीं किया जा सकता।",
     "error.avatar_change_failed": () => "आइकन बदला नहीं जा सका।",
-    "error.avatar_request_no_longer_valid": () => "वह अनुरोध अब मान्य नहीं है।",
-    "error.human_avatar_request_cancel_self_only": () => "स्वयं के आइकन का अनुरोध स्वयं रद्द करते हैं।",
-    "error.other_avatar_request_cancel_forbidden": () => "किसी और के आइकन का अनुरोध रद्द नहीं किया जा सकता।",
-    "error.avatar_request_cancel_failed": () => "अनुरोध रद्द नहीं हो सका।",
     "error.avatar_reset_failed": () => "आइकन पहले जैसा नहीं किया जा सका।",
     "error.force_reset_other_only": () => "डिफ़ॉल्ट पर जबरन बदलना केवल किसी अन्य जोड़ी के आइकन के लिए है, व्यक्ति द्वारा।",
     "error.partner_activity_self_only": () => "टाइपिंग संकेत केवल साथी स्वयं बदल सकते हैं।",
@@ -437,11 +418,8 @@ export const hiDict: Dict = {
     "validation.name_required": () => "कृपया नाम लिखें।",
     "validation.partner_name_required": () => "कृपया साथी का नाम लिखें।",
     "error.partner_speech_off": (params) => `साथी का बोलना बंद है। ${params.name} सेटिंग में चालू कर दें तो साथी बोल सकेगा।`,
-    "error.human_avatar_request_by_person": (params) => `स्वयं के आइकन बनाने का काम, ${params.name} के अनुरोध करने पर साथी संभाल सकता है।`,
-    "error.partner_speech_off_cannot_request": (params) => `साथी का बोलना बंद होने के कारण ${params.partnerName} से अनुरोध नहीं किया जा सकता। ${params.displayName} सेटिंग में चालू कर दें तो अनुरोध किया जा सकेगा।`,
     "error.category_reserved_name": (params) => `“${params.name}” अपने आप बनने वाला टैब है, इसलिए श्रेणी के लिए इस्तेमाल नहीं हो सकता।`,
     "error.category_already_exists": (params) => `“${params.name}” पहले से है।`,
-    "error.human_avatar_self_only_with_request": (params) => `स्वयं का आइकन स्वयं लगाते हैं। केवल ${params.name} का अनुरोध (requestId सहित) होने पर साथी अपलोड कर सकता है।`,
     "validation.category_name_too_long": (params) => `श्रेणी का नाम ${params.limit} अक्षरों तक हो सकता है।`,
     "validation.name_too_long": (params) => `नाम ${params.limit} अक्षरों तक हो सकता है।`,
     "validation.note_too_long": (params) => `नोट ${params.limit} अक्षरों तक हो सकता है।`,

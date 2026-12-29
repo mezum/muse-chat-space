@@ -55,12 +55,9 @@ export const jaDict = {
     avatarAlt: (name: string, label: string) => `${name}（${label}）`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "初期状態",
-    requested: "依頼中",
-    generating: (done: number, total: number) => `生成中: ${done}/${total}`,
-    replacing: "差替中",
     replaced: "差替済",
   },
 
@@ -140,10 +137,6 @@ export const jaDict = {
     reactionUndelivered: (name: string) => `${name}への依頼が届いていないかもしれません`,
     resendReaction: "再送する",
     reactionRequested: (names: string) => `${names}に反応をお願いしました`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner}が${target}のアイコンを生成中: ${done}/${total}（依頼から${minutes}分）`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner}へ${target}のアイコン生成を依頼済み・開始待ち（依頼から${minutes}分）`,
     stickerPostedWithCategories: (categories: string) =>
       `ステッカーを貼りました。カテゴリ: ${categories}`,
     stickerPostedOther:
@@ -204,7 +197,6 @@ export const jaDict = {
     forceResetIcon: (name: string) => `${name}をデフォルトへ強制変更`,
     forceResetConfirm: (name: string) => `${name}のアイコンをデフォルトへ強制変更しますか？`,
     forceResetDone: (name: string) => `${name}のアイコンをデフォルトへ強制変更しました。`,
-    cancelRequest: "依頼を取り消す",
     requestDelegate: (partnerName: string) => `${partnerName}への依頼文`,
     correctionNoteLabel: (partnerName: string) => `${partnerName}への修正指示（任意）`,
     correctionNotePlaceholder: "修正指示（任意）例：耳の内側だけ赤く",
@@ -231,11 +223,8 @@ export const jaDict = {
     expressionIconChanged: "その表情のアイコンを変更しました。",
     proxyAccepted: "依頼分を受け付けました。",
     expressionReset: "その表情を元のアイコンに戻しました。",
-    requestSent: (partnerName: string) =>
-      `${partnerName}にアイコン作成を依頼しました。生成からアップロードまでお任せです。`,
-    requestSaved: (partnerName: string) =>
-      `依頼を保存しました。${partnerName}に直接伝えてもらえると確実です。`,
-    requestCancelled: "アイコンの依頼を取り消しました。",
+    requestPromptReady: (partnerName: string) =>
+      `依頼文を用意しました。${partnerName}のメインチャットで送ってね。`,
     iconReset: "元のアイコンに戻しました。",
     profileEditClose: "プロフィール編集を閉じる",
     memberListClose: "メンバーリストを閉じる",
@@ -262,7 +251,7 @@ export const jaDict = {
     partnerTitle: "相方",
     partnerSelfTitle: "自分（相方）",
     ownIconHint:
-      "自分のアイコンは、アイコンをタップして開く画面から、生成した画像を表情ごとにアップロードして設定できます。依頼が来ているときは、listMyAvatarRequests の requestId 付きで8枚そろえると一斉に反映されます。",
+      "自分のアイコンは、アイコンをタップして開く画面から、生成した画像を表情ごとにアップロードして設定できます。8枚まとめて作るときは getAvatarWorkSpec で進め方を確認して、uploadExpressionAvatarSet で一斉に反映してください。",
     partnerCanSpeak: (partnerName: string) => `${partnerName}が伝言ボードで喋っていい`,
     partnerSpeechOffHint:
       "オフにすると、相方は投稿・リアクション・ステッカー送信ができなくなります。",
@@ -396,14 +385,12 @@ export const jaDict = {
     "error.profile_prepare_failed": () => "プロフィールを準備できませんでした。もう一度試してください。",
     "error.read_only_cannot_post": () => "見るだけの権限では、ボードに書き込めません。",
     "error.profile_manager_only": () => "自分のプロフィールは、本人か相方だけが変更できます。",
-    "error.avatar_request_create_failed": () => "アイコンの依頼を作れませんでした。もう一度試してください。",
     "error.sticker_post_failed": () => "ステッカーを貼れませんでした。もう一度試してください。",
     "error.image_unreadable_other": () => "画像を読み取れませんでした。別の画像で試してください。",
     "error.sticker_image_invalid": () => "その画像はステッカーにできませんでした。PNG・JPEG・WebP・GIFで試してください。",
     "error.sticker_save_failed": () => "ステッカーを保存できませんでした。もう一度試してください。",
     "error.avatar_image_invalid": () => "その画像はアイコンにできませんでした。PNG・JPEG・WebP・GIFで試してください。",
     "error.profile_not_found": () => "プロフィールが見つかりません。",
-    "error.avatar_request_others_only": () => "ほかの人のアイコンは、その人か相方だけが依頼できます。",
     "error.member_not_on_board": () => "そのメンバーはまだボードにいません。",
     "error.message_post_failed": () => "メモを貼れませんでした。もう一度試してください。",
     "error.message_not_found": () => "そのメモはもうありません。",
@@ -424,14 +411,8 @@ export const jaDict = {
     "error.profile_save_failed": () => "プロフィールを保存できませんでした。",
     "error.human_avatar_self_only": () => "本人のアイコンは本人が設定します。",
     "error.avatar_save_failed": () => "アイコンを保存できませんでした。",
-    "error.other_pair_upload_requires_request": () => "ほかの組のアイコンは代わりにアップロードできません。",
-    "error.avatar_request_no_longer_valid_hint": () => "その依頼はもう有効ではありません。listMyAvatarRequestsで最新の依頼を確認してください。",
     "error.other_pair_proxy_upload_forbidden": () => "ほかの組のアイコンは代わりにアップロードできません。",
     "error.avatar_change_failed": () => "アイコンを変更できませんでした。",
-    "error.avatar_request_no_longer_valid": () => "その依頼はもう有効ではありません。",
-    "error.human_avatar_request_cancel_self_only": () => "本人のアイコン依頼は本人が取り消します。",
-    "error.other_avatar_request_cancel_forbidden": () => "ほかの人のアイコン依頼は取り消せません。",
-    "error.avatar_request_cancel_failed": () => "依頼を取り消せませんでした。",
     "error.avatar_reset_failed": () => "アイコンを戻せませんでした。",
     "error.force_reset_other_only": () => "デフォルトへの強制変更は、ほかの組のアイコンに対して本人が行う操作です。",
     "error.partner_activity_self_only": () => "相方の入力中表示は、相方本人だけが変更できます。",
@@ -442,11 +423,8 @@ export const jaDict = {
     "validation.name_required": () => "名前を書いてください。",
     "validation.partner_name_required": () => "相方の名前を書いてください。",
     "error.partner_speech_off": (params) => `相方の発言はオフになっています。${params.name}が設定でオンにすると喋れます。`,
-    "error.human_avatar_request_by_person": (params) => `本人のアイコン作成は、${params.name}が依頼すると相方が担当できます。`,
-    "error.partner_speech_off_cannot_request": (params) => `相方の発言がオフになっているため、${params.partnerName}へ依頼できません。${params.displayName}が設定でオンにすると依頼できます。`,
     "error.category_reserved_name": (params) => `「${params.name}」は自動のタブなので、カテゴリには使えません。`,
     "error.category_already_exists": (params) => `「${params.name}」はもうあります。`,
-    "error.human_avatar_self_only_with_request": (params) => `本人のアイコンは本人が設定します。${params.name}から依頼（requestId付き）があるときだけ、相方がアップロードできます。`,
     "validation.category_name_too_long": (params) => `カテゴリ名は${params.limit}文字までです。`,
     "validation.name_too_long": (params) => `名前は${params.limit}文字までです。`,
     "validation.note_too_long": (params) => `一言は${params.limit}文字までです。`,

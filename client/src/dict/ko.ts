@@ -49,12 +49,9 @@ export const koDict: Dict = {
     avatarAlt: (name: string, label: string) => `${name} (${label})`,
   },
 
-  // Icon-request progress: one status word only.
+  // Icon status: one status word only.
   iconStatus: {
     initial: "초기 상태",
-    requested: "요청 중",
-    generating: (done: number, total: number) => `생성 중: ${done}/${total}`,
-    replacing: "교체 중",
     replaced: "교체 완료",
   },
 
@@ -134,10 +131,6 @@ export const koDict: Dict = {
     reactionUndelivered: (name: string) => `${name}님에게 요청이 전달되지 않았을 수 있어요`,
     resendReaction: "다시 보내기",
     reactionRequested: (names: string) => `${names}님에게 반응을 부탁했어요`,
-    iconGenerating: (partner: string, target: string, done: number, total: number, minutes: number) =>
-      `${partner}님이 ${target}님의 아이콘을 생성 중: ${done}/${total} (요청 후 ${minutes}분)`,
-    iconWaitingStart: (partner: string, target: string, minutes: number) =>
-      `${partner}님에게 ${target}님의 아이콘 생성을 요청했어요 · 시작 대기 중 (요청 후 ${minutes}분)`,
     stickerPostedWithCategories: (categories: string) =>
       `스티커를 붙였어요. 카테고리: ${categories}`,
     stickerPostedOther:
@@ -198,7 +191,6 @@ export const koDict: Dict = {
     forceResetIcon: (name: string) => `${name}을(를) 기본 아이콘으로 강제 변경`,
     forceResetConfirm: (name: string) => `${name}의 아이콘을 기본으로 강제 변경할까요?`,
     forceResetDone: (name: string) => `${name}의 아이콘을 기본으로 강제 변경했어요.`,
-    cancelRequest: "요청 취소하기",
     requestDelegate: (partnerName: string) => `${partnerName}에게 보낼 요청문`,
     correctionNoteLabel: (partnerName: string) => `${partnerName}에게 수정 지시 (선택)`,
     correctionNotePlaceholder: "수정 지시 (선택) 예: 귀 안쪽만 빨갛게",
@@ -225,11 +217,8 @@ export const koDict: Dict = {
     expressionIconChanged: "그 표정의 아이콘을 바꿨어요.",
     proxyAccepted: "요청분을 받았어요.",
     expressionReset: "그 표정을 원래 아이콘으로 되돌렸어요.",
-    requestSent: (partnerName: string) =>
-      `${partnerName}에게 아이콘 만들기를 요청했어요. 생성부터 업로드까지 맡겼어요.`,
-    requestSaved: (partnerName: string) =>
-      `요청을 저장했어요. ${partnerName}에게 직접 전해 주시면 확실해요.`,
-    requestCancelled: "아이콘 요청을 취소했어요.",
+    requestPromptReady: (partnerName: string) =>
+      `요청문을 준비했어요. ${partnerName}의 메인 채팅으로 보내 주세요.`,
     iconReset: "원래 아이콘으로 되돌렸어요.",
     profileEditClose: "프로필 편집 닫기",
     memberListClose: "멤버 목록 닫기",
@@ -256,7 +245,7 @@ export const koDict: Dict = {
     partnerTitle: "파트너",
     partnerSelfTitle: "나 (파트너)",
     ownIconHint:
-      "내 아이콘은 아이콘을 탭해 여는 화면에서, 생성한 이미지를 표정별로 업로드해 설정할 수 있어요. 요청이 와 있을 때는 listMyAvatarRequests의 requestId와 함께 8장을 모으면 한꺼번에 반영돼요.",
+      "내 아이콘은 아이콘을 탭해 여는 화면에서, 생성한 이미지를 표정별로 업로드해 설정할 수 있어요. 8장을 한 번에 만들 때는 getAvatarWorkSpec으로 진행 방법을 확인하고 uploadExpressionAvatarSet으로 한꺼번에 반영해 주세요.",
     partnerCanSpeak: (partnerName: string) => `${partnerName}가 메시지 보드에서 말해도 좋아요`,
     partnerSpeechOffHint:
       "끄면 파트너는 게시・반응・스티커 전송을 할 수 없게 돼요.",
@@ -390,14 +379,12 @@ export const koDict: Dict = {
     "error.profile_prepare_failed": () => "프로필을 준비하지 못했어요. 다시 시도해 주세요.",
     "error.read_only_cannot_post": () => "보기만 하는 권한으로는 보드에 쓸 수 없어요.",
     "error.profile_manager_only": () => "내 프로필은 본인이나 파트너만 바꿀 수 있어요.",
-    "error.avatar_request_create_failed": () => "아이콘 요청을 만들지 못했어요. 다시 시도해 주세요.",
     "error.sticker_post_failed": () => "스티커를 붙이지 못했어요. 다시 시도해 주세요.",
     "error.image_unreadable_other": () => "이미지를 읽을 수 없었어요. 다른 이미지로 시도해 주세요.",
     "error.sticker_image_invalid": () => "그 이미지는 스티커로 만들 수 없었어요. PNG・JPEG・WebP・GIF로 시도해 주세요.",
     "error.sticker_save_failed": () => "스티커를 저장하지 못했어요. 다시 시도해 주세요.",
     "error.avatar_image_invalid": () => "그 이미지는 아이콘으로 만들 수 없었어요. PNG・JPEG・WebP・GIF로 시도해 주세요.",
     "error.profile_not_found": () => "프로필을 찾을 수 없어요.",
-    "error.avatar_request_others_only": () => "다른 사람의 아이콘은 그 사람이나 파트너만 요청할 수 있어요.",
     "error.member_not_on_board": () => "그 멤버는 아직 보드에 없어요.",
     "error.message_post_failed": () => "메모를 붙이지 못했어요. 다시 시도해 주세요.",
     "error.message_not_found": () => "그 메모는 이제 없어요.",
@@ -418,14 +405,8 @@ export const koDict: Dict = {
     "error.profile_save_failed": () => "프로필을 저장하지 못했어요.",
     "error.human_avatar_self_only": () => "본인의 아이콘은 본인이 설정해요.",
     "error.avatar_save_failed": () => "아이콘을 저장하지 못했어요.",
-    "error.other_pair_upload_requires_request": () => "다른 쌍의 아이콘은 대신 업로드할 수 없어요.",
-    "error.avatar_request_no_longer_valid_hint": () => "그 요청은 이제 유효하지 않아요. listMyAvatarRequests로 최신 요청을 확인해 주세요.",
     "error.other_pair_proxy_upload_forbidden": () => "다른 쌍의 아이콘은 대신 업로드할 수 없어요.",
     "error.avatar_change_failed": () => "아이콘을 바꾸지 못했어요.",
-    "error.avatar_request_no_longer_valid": () => "그 요청은 이제 유효하지 않아요.",
-    "error.human_avatar_request_cancel_self_only": () => "본인의 아이콘 요청은 본인이 취소해요.",
-    "error.other_avatar_request_cancel_forbidden": () => "다른 사람의 아이콘 요청은 취소할 수 없어요.",
-    "error.avatar_request_cancel_failed": () => "요청을 취소하지 못했어요.",
     "error.avatar_reset_failed": () => "아이콘을 되돌리지 못했어요.",
     "error.force_reset_other_only": () => "기본 아이콘으로의 강제 변경은 다른 쌍의 아이콘에 대해 사람이 하는 조작이에요.",
     "error.partner_activity_self_only": () => "입력 중 표시는 파트너 본인만 바꿀 수 있어요.",
@@ -436,11 +417,8 @@ export const koDict: Dict = {
     "validation.name_required": () => "이름을 써 주세요.",
     "validation.partner_name_required": () => "파트너의 이름을 써 주세요.",
     "error.partner_speech_off": (params) => `파트너 발언이 꺼져 있어요. ${params.name}님이 설정에서 켜면 말할 수 있어요.`,
-    "error.human_avatar_request_by_person": (params) => `본인의 아이콘 만들기는 ${params.name}님이 요청하면 파트너가 맡을 수 있어요.`,
-    "error.partner_speech_off_cannot_request": (params) => `파트너 발언이 꺼져 있어 ${params.partnerName}에게 요청할 수 없어요. ${params.displayName}님이 설정에서 켜면 요청할 수 있어요.`,
     "error.category_reserved_name": (params) => `“${params.name}”은(는) 자동 탭이라 카테고리에는 쓸 수 없어요.`,
     "error.category_already_exists": (params) => `“${params.name}”은(는) 이미 있어요.`,
-    "error.human_avatar_self_only_with_request": (params) => `본인의 아이콘은 본인이 설정해요. ${params.name}님의 요청(requestId 포함)이 있을 때만 파트너가 업로드할 수 있어요.`,
     "validation.category_name_too_long": (params) => `카테고리 이름은 ${params.limit}자까지예요.`,
     "validation.name_too_long": (params) => `이름은 ${params.limit}자까지예요.`,
     "validation.note_too_long": (params) => `한마디는 ${params.limit}자까지예요.`,

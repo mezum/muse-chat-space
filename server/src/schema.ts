@@ -138,6 +138,10 @@ export const memberProfiles = sqliteTable(
     partnerGeneratedAvatarBlobKey: text("partner_generated_avatar_blob_key"),
     partnerAvatarBuiltinLabel: text("partner_avatar_builtin_label"),
     partnerAvatarConcept: text("partner_avatar_concept"),
+    // Derived from icon presence (ready once both icons exist, failed
+    // otherwise). "generating" is a legacy value from when setup
+    // tracked a pending icon request; it is never written anymore
+    // and reads as ready/failed.
     setupState: text("setup_state", { enum: ["generating", "ready", "failed"] })
       .notNull()
       .default("ready"),
@@ -248,8 +252,9 @@ export const stickerCategoryLinks = sqliteTable(
 // memberProfiles: an expression with a row here shows this image, the
 // rest fall back to the base (built-in / sheet / single / initial).
 // Anyone with profile permission can replace a single expression
-// directly; a delegated set (avatarRequests) replaces all eight at once
-// only when every expression has arrived.
+// directly; a generated set replaces all eight at once in one
+// uploadExpressionAvatarSet call. There is no icon-request record:
+// asking happens in the person's main chat.
 export const memberAvatarExpressions = sqliteTable(
   "member_avatar_expressions",
   {
@@ -285,101 +290,6 @@ export const memberAvatarExpressions = sqliteTable(
       table.target,
       table.expression,
     ),
-  ],
-);
-
-// A request asking a pair's partner Muse to create that pair's icon:
-// generate the eight expression images themselves (they know the
-// character; the server no longer draws sheets blind) and upload them
-// one by one against this request. The request is also the permission:
-// while it is pending, the partner may upload even the person's icon
-// (target "human"), which they otherwise cannot touch. Uploads stage in
-// avatarRequestImages and go live together when all eight are in, so a
-// half-finished set never mixes with the old icon. A new request for the
-// same target supersedes (cancels) the pending one.
-export const avatarRequests = sqliteTable(
-  "avatar_requests",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    accountKey: text("account_key").notNull(),
-    target: text("target", { enum: ["human", "partner"] }).notNull(),
-    // "initialize" when the target has no icon yet, else "regenerate".
-    kind: text("kind", { enum: ["initialize", "regenerate"] }).notNull(),
-    status: text("status", { enum: ["pending", "completed", "cancelled"] })
-      .notNull()
-      .default("pending"),
-    // Optional word from the requester (a correction, a wish) carried
-    // to the partner with the format specification.
-    note: text("note"),
-    // "dispatch": the assignment task is sent automatically (new-member
-    // setup, API callers). "prompt": the requester is shown a prompt to
-    // paste into the partner's main chat, so nothing is sent or relayed
-    // and the stall watchdog must not dispatch it later.
-    deliveryMode: text("delivery_mode", { enum: ["dispatch", "prompt"] })
-      .notNull()
-      .default("dispatch"),
-    requestedByKey: text("requested_by_key").notNull(),
-    requestedByLabel: text("requested_by_label").notNull(),
-    // When the assignment task was accepted for delivery to the partner
-    // (null while it has not reached them — re-requesting resends it),
-    // and when the partner first acknowledged it (listMyAvatarRequests
-    // or the first staged upload), which is what separates "waiting to
-    // start" from "generating, nothing uploaded yet" in the status line.
-    dispatchedAt: integer("dispatched_at", { mode: "timestamp_ms" }),
-    acknowledgedAt: integer("acknowledged_at", { mode: "timestamp_ms" }),
-    // SHA-256 of the task token handed to the partner with the
-    // assignment. A background task started from the page runs with
-    // no verified viewer, so its action calls would be rejected as a
-    // non-member; the token in the task text is what proves the
-    // caller is this pair's partner working on this request. The
-    // previous hash stays valid so a re-dispatch does not strand a
-    // task that is already running with the older token.
-    taskTokenHash: text("task_token_hash"),
-    prevTaskTokenHash: text("prev_task_token_hash"),
-    createdAt: integer("created_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
-  },
-  (table) => [
-    index("avatar_requests_account_status").on(table.accountKey, table.status),
-  ],
-);
-
-// One staged expression image for a pending avatar request. Re-uploading
-// the same expression replaces the staged image, so the partner can fix
-// a face that came out wrong before the set completes.
-export const avatarRequestImages = sqliteTable(
-  "avatar_request_images",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    requestId: integer("request_id").notNull(),
-    expression: text("expression", {
-      enum: [
-        "normal",
-        "smile",
-        "excited",
-        "surprised",
-        "sleepy",
-        "troubled",
-        "love",
-        "tired",
-      ],
-    }).notNull(),
-    blobKey: text("blob_key").notNull(),
-    contentType: text("content_type").notNull(),
-    createdAt: integer("created_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(() => new Date()),
-  },
-  (table) => [
-    uniqueIndex("avatar_request_images_unique").on(table.requestId, table.expression),
   ],
 );
 
